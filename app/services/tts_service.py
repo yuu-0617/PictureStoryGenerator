@@ -1,61 +1,51 @@
-import os
 import requests
-from dotenv import load_dotenv
+import json
+import urllib.parse
 
-load_dotenv()
-
-class ElevenLabsService:
+class VoicevoxService:
     """
-    ElevenLabs APIを使用して高品質な音声合成を行うサービスクラス
+    ローカルで起動したVOICEVOXのAPIを使用して、
+    完全に自然な日本語イントネーションの音声を生成するサービスクラス
     """
-    def __init__(self):
-        self.api_key = os.getenv("ELEVENLABS_API_KEY")
-        self.base_url = "https://api.elevenlabs.io/v1/text-to-speech"
+    def __init__(self, host="127.0.0.1", port=50021):
+        self.base_url = f"http://{host}:{port}"
         
-        # 例: デフォルトのVoice IDを設定 (実際のIDに置き換えてください)
-        self.voices = {
-            "narrator": "EXAVITQu4vr4xnSDxMaL", # 例: 落ち着いた大人の声 or 保護者のクローン音声
-            "character": "pNInz6obbfDQGcgMyIGb", # 例: 元気な子どもの声
-            "default": "EXAVITQu4vr4xnSDxMaL"
+        # スピーカーID（例: 3=ずんだもん ノーマル, 2=四国めたん ノーマル）
+        # アプリ上で確認できます
+        self.speakers = {
+            "narrator": 2,  # 落ち着いた声の例
+            "character": 3, # 元気な子どもの声の例
+            "default": 3
         }
 
     def generate_audio(self, text: str, output_path: str, role: str = "default"):
         """
-        ElevenLabs APIを呼び出して音声を生成し、ファイルに保存する
+        VOICEVOX APIを叩いて音声を生成し、保存する
         """
-        if not self.api_key:
-            print("エラー: ELEVENLABS_API_KEY が設定されていません。")
-            return None
-
-        voice_id = self.voices.get(role, self.voices["default"])
-        url = f"{self.base_url}/{voice_id}"
-        
-        headers = {
-            "Accept": "audio/mpeg",
-            "Content-Type": "application/json",
-            "xi-api-key": self.api_key
-        }
-        
-        data = {
-            "text": text,
-            "model_id": "eleven_multilingual_v2", # 日本語対応モデル
-            "voice_settings": {
-                "stability": 0.5,
-                "similarity_boost": 0.75
-            }
-        }
+        speaker_id = self.speakers.get(role, self.speakers["default"])
         
         try:
-            print(f"[{role}] ElevenLabs APIで音声を生成中...: {text}")
-            response = requests.post(url, json=data, headers=headers)
-            response.raise_for_status()
+            print(f"[{role}] VOICEVOXで音声合成クエリを作成中...: {text}")
             
+            # 1. 音声合成用のクエリを作成
+            query_url = f"{self.base_url}/audio_query?text={urllib.parse.quote(text)}&speaker={speaker_id}"
+            query_res = requests.post(query_url)
+            query_res.raise_for_status()
+            query_json = query_res.json()
+            
+            # 2. クエリをもとに音声を合成
+            print(f"[{role}] 音声データを生成中...")
+            synth_url = f"{self.base_url}/synthesis?speaker={speaker_id}"
+            synth_res = requests.post(synth_url, json=query_json)
+            synth_res.raise_for_status()
+            
+            # ファイルに保存
             with open(output_path, "wb") as f:
-                f.write(response.content)
+                f.write(synth_res.content)
                 
             print(f"音声生成完了: {output_path}")
             return output_path
             
         except requests.exceptions.RequestException as e:
-            print(f"ElevenLabs API接続エラー: {e}")
+            print(f"VOICEVOX API接続エラー: VOICEVOXアプリが起動しているか確認してください。({e})")
             return None
