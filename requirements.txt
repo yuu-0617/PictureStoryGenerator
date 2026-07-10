@@ -1,0 +1,16 @@
+# APIクライアント
+openai
+requests
+
+# 画像処理
+Pillow
+
+# 音声関係 (標準的なライブラリのプレースホルダー)
+pydub
+soundfile
+SpeechRecognition
+
+# Webフレームワーク (UIとして利用する場合の候補)
+fastapi
+uvicorn
+jinja2
