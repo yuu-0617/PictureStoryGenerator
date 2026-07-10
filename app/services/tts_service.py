@@ -1,36 +1,61 @@
-import requests
 import os
+import requests
+from dotenv import load_dotenv
 
-class GPTSoVITSService:
-    """
-    ローカルで起動したGPT-SoVITSのAPIサーバーと通信し、
-    テキストからクローン音声を生成するサービスクラス
-    """
-    def __init__(self, api_url="http://127.0.0.1:9880"):
-        self.api_url = api_url
+load_dotenv()
 
-    def generate_audio(self, text: str, output_path: str, character_emotion: str = "default"):
+class ElevenLabsService:
+    """
+    ElevenLabs APIを使用して高品質な音声合成を行うサービスクラス
+    """
+    def __init__(self):
+        self.api_key = os.getenv("ELEVENLABS_API_KEY")
+        self.base_url = "https://api.elevenlabs.io/v1/text-to-speech"
+        
+        # 例: デフォルトのVoice IDを設定 (実際のIDに置き換えてください)
+        self.voices = {
+            "narrator": "EXAVITQu4vr4xnSDxMaL", # 例: 落ち着いた大人の声 or 保護者のクローン音声
+            "character": "pNInz6obbfDQGcgMyIGb", # 例: 元気な子どもの声
+            "default": "EXAVITQu4vr4xnSDxMaL"
+        }
+
+    def generate_audio(self, text: str, output_path: str, role: str = "default"):
         """
-        テキストを音声に変換し、指定したパスに保存する
+        ElevenLabs APIを呼び出して音声を生成し、ファイルに保存する
         """
-        # GPT-SoVITS APIのエンドポイント (v2 APIを想定)
-        # 実際の設定に合わせて text_language や prompt_text を変更します
-        params = {
+        if not self.api_key:
+            print("エラー: ELEVENLABS_API_KEY が設定されていません。")
+            return None
+
+        voice_id = self.voices.get(role, self.voices["default"])
+        url = f"{self.base_url}/{voice_id}"
+        
+        headers = {
+            "Accept": "audio/mpeg",
+            "Content-Type": "application/json",
+            "xi-api-key": self.api_key
+        }
+        
+        data = {
             "text": text,
-            "text_language": "ja",
+            "model_id": "eleven_multilingual_v2", # 日本語対応モデル
+            "voice_settings": {
+                "stability": 0.5,
+                "similarity_boost": 0.75
+            }
         }
         
         try:
-            print(f"[{character_emotion}] 音声を生成中...: {text}")
-            response = requests.get(self.api_url, params=params)
+            print(f"[{role}] ElevenLabs APIで音声を生成中...: {text}")
+            response = requests.post(url, json=data, headers=headers)
             response.raise_for_status()
             
-            # 音声ファイルを保存
             with open(output_path, "wb") as f:
                 f.write(response.content)
+                
             print(f"音声生成完了: {output_path}")
             return output_path
             
         except requests.exceptions.RequestException as e:
-            print(f"音声生成エラー: GPT-SoVITS APIに接続できません。サーバーが起動しているか確認してください。({e})")
+            print(f"ElevenLabs API接続エラー: {e}")
             return None
