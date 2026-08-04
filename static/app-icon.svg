@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="月と開いた絵本">
+  <rect width="512" height="512" rx="112" fill="#071117"/>
+  <circle cx="370" cy="142" r="76" fill="#e6c779"/>
+  <circle cx="404" cy="112" r="75" fill="#071117"/>
+  <path d="M64 226c80-24 142-8 192 42v160c-52-42-116-56-192-32z" fill="#f5ead3"/>
+  <path d="M448 226c-80-24-142-8-192 42v160c52-42 116-56 192-32z" fill="#dfd0b5"/>
+  <path d="M256 268v160" stroke="#8c7244" stroke-width="12" stroke-linecap="round"/>
+  <path d="M112 285c48-8 86 3 112 31M400 285c-48-8-86 3-112 31" fill="none" stroke="#b8995f" stroke-width="14" stroke-linecap="round"/>
+</svg>

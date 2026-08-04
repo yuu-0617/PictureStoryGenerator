@@ -1,0 +1,57 @@
+{
+  "audio": {
+    "sample_rate": 24000,
+    "n_fft": 1024,
+    "win_length": 1024,
+    "hop_length": 256,
+    "n_mels": 80,
+    "f_min": 0.0,
+    "f_max": 12000.0,
+    "mel_floor": 0.00001,
+    "griffin_lim_iterations": 64
+  },
+  "data": {
+    "metadata_path": "data/tts/raw/metadata.psv",
+    "prepared_dir": "data/tts/processed",
+    "frontend": "openjtalk",
+    "validation_ratio": 0.05,
+    "seed": 42,
+    "min_seconds": 0.5,
+    "max_seconds": 12.0
+  },
+  "model": {
+    "embedding_dim": 256,
+    "encoder_channels": 256,
+    "encoder_kernel_size": 5,
+    "encoder_layers": 3,
+    "encoder_lstm_dim": 128,
+    "prenet_dim": 256,
+    "attention_rnn_dim": 512,
+    "decoder_rnn_dim": 512,
+    "attention_dim": 128,
+    "location_channels": 32,
+    "location_kernel_size": 31,
+    "postnet_channels": 256,
+    "postnet_kernel_size": 5,
+    "postnet_layers": 5,
+    "dropout": 0.5,
+    "frames_per_step": 2
+  },
+  "training": {
+    "output_dir": "runs/tts_narrator",
+    "batch_size": 4,
+    "gradient_accumulation_steps": 4,
+    "epochs": 200,
+    "learning_rate": 0.001,
+    "weight_decay": 0.000001,
+    "gradient_clip_norm": 1.0,
+    "num_workers": 0,
+    "use_amp": true,
+    "gate_loss_weight": 0.5,
+    "guided_attention_weight": 0.1,
+    "guided_attention_sigma": 0.2,
+    "log_every_steps": 10,
+    "seed": 42
+  }
+}
+

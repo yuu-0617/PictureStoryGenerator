@@ -1,0 +1,11 @@
+# Install PyTorch first with the command for your OS/GPU shown in
+# https://pytorch.org/get-started/locally/
+#
+# This file intentionally does not pin torch: CPU and CUDA wheels use different
+# package indexes. The implementation is tested against the PyTorch 2.x API.
+numpy>=1.26,<3
+# pyopenjtalk 0.4.1 is distributed as source. These are its Python-side build
+# tools; Windows also needs the MSVC C++ build tools installed on the machine.
+cmake>=3.20,<5
+Cython>=3.0,<4
+pyopenjtalk==0.4.1

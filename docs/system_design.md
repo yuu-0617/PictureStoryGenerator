@@ -42,11 +42,11 @@
 - **バックエンドAPI**: Python (FastAPI) - AIモデルとの親和性が高いため
 - **データベース**: PostgreSQL (ユーザー情報), Amazon S3 (画像、動画、音声データ)
 - **AIインフラストラクチャ**:
-  - **Vision & 生成 (LLM)**: OpenAI API (GPT-4o) 
+  - **Vision & 生成 (LLM)**: Google Gemini API（画像入力対応モデル。MVP既定値は環境変数で設定）
   - **画像→動画生成 (I2V)**: Luma Dream Machine API, Runway Gen-3 API 等（絵をアニメーション化）
-  - **音声認識 (STT)**: OpenAI Whisper API
+  - **音声認識 (STT)**: Gemini Audio Understanding（製品版のリアルタイム用途ではGoogle Cloud Speech-to-Textも検討）
   - **音声合成 (TTS)**: 
-    - **キャラクター音声**: VOICEVOX API（完全な日本語ネイティブ・商用利用可能）
+    - **ナレーター/キャラクター音声**: AivisSpeech Engine API（モデルごとのライセンスを確認。MVPはACML 1.0の「まお」「コハク」）
     - **保護者のボイスクローン**: CoeFont API または Azure Custom Neural Voice（自然な日本語イントネーションに特化した商用API）
 
 ---

@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.pytest-tmp-*/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Local application output
+outputs/
+static/audio/*.wav
+.local/
+.env
+data/app.db*
+data/media/
+
+# From-scratch TTS: recordings, prepared features, runs, and checkpoints
+data/tts/
+runs/
+checkpoints/
+*.pt
+*.pth

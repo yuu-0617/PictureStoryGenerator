@@ -1,0 +1,1517 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#03080c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" href="/static/app-icon.svg" type="image/svg+xml">
+  <title>Picture Story Generator</title>
+  <style>
+    :root {
+      --ink: #29343a; --muted: #69777e; --paper: #fffcf7;
+      --orange: #ef6c35; --orange-dark: #c94d1d; --green: #247765;
+      --blue: #377c94; --line: #eadfd7; --shadow: rgba(78, 55, 39, .15);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0; min-height: 100vh; color: var(--ink);
+      font-family: "Yu Gothic UI", "Hiragino Sans", sans-serif;
+      background:
+        radial-gradient(circle at 8% 10%, #fff0a9 0 6%, transparent 7%),
+        radial-gradient(circle at 92% 24%, #ccebdd 0 8%, transparent 9%),
+        linear-gradient(145deg, #fff9ee, #f6e7dd);
+    }
+    header { max-width: 1050px; margin: auto; padding: 38px 24px 18px; }
+    .eyebrow { margin: 0 0 8px; color: var(--orange-dark); font-weight: 900; letter-spacing: .12em; font-size: .78rem; }
+    h1 { margin: 0; font-size: clamp(2rem, 6vw, 4.2rem); line-height: 1.08; }
+    .lead { max-width: 720px; color: var(--muted); line-height: 1.8; }
+    .health { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+    .trust-strip { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+    .trust-strip span {
+      padding: 7px 11px; border-radius: 999px; color: var(--green);
+      background: #edf8f4; border: 1px solid #b9ddd2; font-size: .78rem; font-weight: 900;
+    }
+    .badge { padding: 7px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: .82rem; font-weight: 800; }
+    .badge.ok { color: var(--green); border-color: #a9d5c8; }
+    .badge.warn { color: #9a5c00; border-color: #edcf8b; background: #fff9e5; }
+    main { max-width: 1050px; margin: auto; padding: 10px 24px 60px; display: grid; gap: 18px; }
+    .card {
+      background: rgba(255,255,255,.92); border: 1px solid rgba(255,255,255,.9);
+      border-radius: 24px; box-shadow: 0 18px 55px var(--shadow); padding: clamp(22px, 4vw, 36px);
+    }
+    .experience-head { margin-bottom: 22px; }
+    .experience-head h2 { font-size: clamp(1.45rem, 4vw, 2.15rem); }
+    .experience-head p { margin-bottom: 0; color: var(--muted); line-height: 1.75; }
+    .parent-label {
+      display: inline-flex; align-items: center; gap: 7px; margin-bottom: 7px;
+      color: var(--green); font-size: .8rem; font-weight: 900; letter-spacing: .08em;
+    }
+    .step { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .step-no { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: white; font-weight: 900; }
+    h2 { margin: 0; font-size: 1.35rem; }
+    label { display: block; margin: 15px 0 8px; font-weight: 800; }
+    input[type="text"], textarea {
+      width: 100%; padding: 13px 15px; border: 1px solid var(--line); border-radius: 13px;
+      background: #fff; color: var(--ink); font: inherit; outline: none;
+    }
+    textarea { min-height: 90px; resize: vertical; line-height: 1.65; }
+    input:focus, textarea:focus { border-color: var(--orange); box-shadow: 0 0 0 3px #ef6c3520; }
+    .upload {
+      display: grid; grid-template-columns: minmax(220px, .8fr) 1.2fr; gap: 22px; align-items: start;
+    }
+    .drop {
+      min-height: 230px; display: grid; place-items: center; overflow: hidden; position: relative;
+      border: 2px dashed #d8c7bb; border-radius: 18px; background: #fffaf5; text-align: center;
+    }
+    .drop img { width: 100%; height: 100%; max-height: 360px; object-fit: contain; display: none; }
+    .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .drop-text { padding: 20px; color: var(--muted); font-weight: 800; }
+    button {
+      border: 0; border-radius: 999px; padding: 13px 22px; color: white;
+      background: var(--orange); box-shadow: 0 8px 18px #ef6c3536; font: inherit; font-weight: 900; cursor: pointer;
+    }
+    button.secondary { background: var(--blue); box-shadow: 0 8px 18px #377c9436; }
+    button.ghost { color: var(--ink); background: #fff; border: 1px solid var(--line); box-shadow: none; }
+    button:hover { filter: brightness(.94); }
+    button:disabled { opacity: .5; cursor: wait; }
+    .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+    .status { color: var(--muted); font-size: .9rem; }
+    .status.error { color: #b3261e; }
+    .result { display: none; margin-top: 20px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: #fffaf6; }
+    .result.visible { display: block; }
+    .result h3 { margin: 0 0 8px; }
+    .result p { line-height: 1.75; }
+    audio { width: 100%; margin-top: 10px; }
+    .story-title { color: var(--orange-dark); font-size: 1.6rem; }
+    .quote { padding: 14px 18px; border-left: 4px solid var(--orange); background: #fff; border-radius: 0 12px 12px 0; }
+    .mode-note { font-size: .84rem; color: var(--muted); }
+    .manual-tools { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 15px; }
+    .manual-tools summary { color: var(--muted); cursor: pointer; font-size: .88rem; font-weight: 800; }
+    .manual-tools[open] summary { margin-bottom: 14px; }
+    .manual-actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 14px; }
+    .reply-panel { background: #f4fbf8; border-color: #b9ddd2; }
+    .reply-panel label { margin-top: 0; }
+    .reply-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
+    .reply-row textarea { min-height: 76px; }
+    .reply-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+    .ok-button {
+      min-width: 110px; min-height: 54px; font-size: 1.08rem;
+      background: var(--green); box-shadow: 0 8px 18px #24776538;
+    }
+    .auto-banner {
+      margin: 18px 0 0; padding: 12px 16px; border-radius: 14px;
+      color: var(--green); background: #edf8f4; border: 1px solid #b9ddd2;
+      font-weight: 800; line-height: 1.6;
+    }
+    .consent-box {
+      margin-top: 16px; padding: 14px 16px; border: 1px solid #d5ddd9;
+      border-radius: 14px; background: #f8fbfa; color: var(--ink);
+    }
+    .consent-check {
+      display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start;
+      margin: 0; font-size: .9rem; line-height: 1.6; cursor: pointer;
+    }
+    .consent-check input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--green); }
+    .consent-note { margin: 8px 0 0 30px; color: var(--muted); font-size: .78rem; line-height: 1.6; }
+    .privacy-delete { display: none; margin: 10px 0 0 30px; padding: 7px 12px; font-size: .78rem; }
+    .mode-picker {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+      margin: 16px 0 0; padding: 0; border: 0;
+    }
+    .mode-picker legend { margin-bottom: 8px; font-weight: 900; }
+    .mode-option {
+      display: grid; grid-template-columns: auto 1fr; gap: 9px; align-items: start;
+      margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px;
+      background: #fff; cursor: pointer;
+    }
+    .mode-option:has(input:checked) { border-color: var(--green); background: #edf8f4; box-shadow: 0 0 0 2px #24776520; }
+    .mode-option input { margin-top: 4px; accent-color: var(--green); }
+    .mode-option strong, .mode-option small { display: block; }
+    .mode-option small { margin-top: 3px; color: var(--muted); line-height: 1.45; font-weight: 500; }
+    .screen-meter {
+      display: none; align-items: center; justify-content: space-between; gap: 12px;
+      margin-bottom: 18px; padding: 10px 14px; border: 1px solid #d8e2de;
+      border-radius: 14px; color: var(--green); background: #f4fbf8; font-size: .85rem;
+    }
+    .screen-meter.visible { display: flex; }
+    .screen-meter strong { font-variant-numeric: tabular-nums; }
+    .account-gate { max-width: 680px; margin: 0 auto; }
+    .account-gate h2 { font-size: clamp(1.4rem, 4vw, 2rem); }
+    .auth-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .auth-grid label { margin-top: 10px; }
+    .auth-invite { grid-column: 1 / -1; }
+    .beta-notice {
+      margin: 12px 0;
+      padding: 12px 14px;
+      border: 1px solid #d7c9a6;
+      border-radius: 14px;
+      background: #fffaf0;
+      font-size: .9rem;
+      line-height: 1.6;
+    }
+    .account-terms { margin: 12px 0 4px; }
+    .account-terms a, footer a { color: var(--green); }
+    .account-bar {
+      display: flex; justify-content: space-between; gap: 14px; align-items: center;
+      padding: 14px 18px; border-radius: 18px; color: var(--ink);
+      background: rgba(255,255,255,.88); box-shadow: 0 10px 32px var(--shadow);
+    }
+    .account-identity strong, .account-identity small { display: block; }
+    .account-identity small { color: var(--muted); margin-top: 3px; }
+    .usage-pills { display: flex; gap: 7px; flex-wrap: wrap; }
+    .usage-pill {
+      padding: 7px 10px; border: 1px solid #b9ddd2; border-radius: 999px;
+      color: var(--green); background: #edf8f4; font-size: .76rem; font-weight: 900;
+    }
+    .usage-pill.limit { color: #9a3b2e; border-color: #e1aea5; background: #fff1ee; }
+    .account-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .account-actions button { padding: 9px 13px; font-size: .8rem; }
+    .settings-panel {
+      margin-top: 12px; padding: 18px; border: 1px solid var(--line);
+      border-radius: 18px; background: rgba(255,255,255,.94);
+    }
+    .settings-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .settings-grid input {
+      width: 100%; padding: 11px; border: 1px solid var(--line);
+      border-radius: 12px; font: inherit;
+    }
+    .book-overlay {
+      position: fixed; inset: 0; z-index: 20; display: none; place-items: center;
+      padding: clamp(8px, 2vh, 22px); overflow: hidden;
+      background: rgba(34, 27, 23, .82); backdrop-filter: blur(8px);
+    }
+    .book-overlay.visible { display: grid; }
+    .book {
+      position: relative;
+      width: min(820px, calc(100vw - 16px));
+      height: min(720px, calc(100dvh - 16px));
+      max-height: calc(100dvh - 16px);
+      min-height: 0;
+      overflow: hidden; border: 10px solid #fff8ed; border-radius: 24px;
+      background: #fff8ed; box-shadow: 0 28px 90px rgba(0,0,0,.45);
+      display: grid; grid-template-rows: minmax(0, 58%) minmax(0, 42%);
+    }
+    .book-visual { position: relative; overflow: hidden; background: #eee; }
+    .book-visual::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(transparent 42%, rgba(20,15,12,.58));
+    }
+    .book-visual img { width: 100%; height: 100%; min-height: 0; object-fit: cover; transform: scale(1.03); }
+    .book.playing-scene .book-visual img {
+      animation: camera-move 12s ease-in-out both;
+    }
+    .book.playing-scene.scene-character .book-visual img {
+      animation-name: camera-move-reverse;
+    }
+    .cinematic-effects { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+    .cinematic-effects span {
+      position: absolute; width: 9px; height: 9px; border-radius: 50%;
+      background: rgba(255, 231, 147, .9); box-shadow: 0 0 16px #ffe793;
+      animation: story-spark 5s ease-in-out infinite;
+    }
+    .cinematic-effects span:nth-child(1) { left: 16%; top: 70%; animation-delay: 0s; }
+    .cinematic-effects span:nth-child(2) { left: 46%; top: 55%; animation-delay: 1.2s; }
+    .cinematic-effects span:nth-child(3) { left: 76%; top: 68%; animation-delay: 2.5s; }
+    .cinematic-effects span:nth-child(4) { left: 62%; top: 28%; animation-delay: 3.4s; }
+    .character-orb {
+      position: absolute; z-index: 2; right: 8%; bottom: 12%; width: 64px; height: 64px;
+      display: grid; place-items: center; border-radius: 50%; color: white;
+      background: radial-gradient(circle at 35% 30%, #ffdc8a, #e86b38 62%, #9f321d);
+      box-shadow: 0 0 0 8px rgba(255,255,255,.18), 0 12px 38px rgba(0,0,0,.35);
+      font-size: 1.7rem; opacity: 0; transform: translateY(30px);
+    }
+    .book.scene-character .character-orb,
+    .book.scene-ending .character-orb {
+      opacity: 1; animation: character-bounce 1.7s ease-in-out infinite;
+    }
+    .book-copy.scene-enter { animation: copy-enter .5s ease both; }
+    .choice-intro { margin: 6px 0 14px; font-weight: 900; color: var(--green); }
+    .choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .choice-grid button {
+      min-height: 62px; border-radius: 16px; background: var(--green);
+      box-shadow: 0 8px 18px #24776528; line-height: 1.45;
+    }
+    .choice-grid button:last-child { background: var(--blue); }
+    .choice-grid button:disabled { cursor: wait; }
+    @keyframes camera-move {
+      from { transform: scale(1.04) translate3d(-1.5%, 0, 0); }
+      to { transform: scale(1.16) translate3d(2%, -1.5%, 0); }
+    }
+    @keyframes camera-move-reverse {
+      from { transform: scale(1.14) translate3d(2%, -1%, 0); }
+      to { transform: scale(1.05) translate3d(-2%, 1%, 0); }
+    }
+    @keyframes story-spark {
+      0%, 100% { opacity: 0; transform: translateY(18px) scale(.5); }
+      35%, 70% { opacity: .85; transform: translateY(-16px) scale(1); }
+    }
+    @keyframes character-bounce {
+      0%, 100% { transform: translateY(0) rotate(-3deg); }
+      50% { transform: translateY(-10px) rotate(3deg); }
+    }
+    @keyframes copy-enter {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .book.playing-scene .book-visual img,
+      .cinematic-effects span,
+      .book.scene-character .character-orb,
+      .book.scene-ending .character-orb,
+      .book-copy.scene-enter { animation: none; }
+    }
+    .book-heading {
+      position: absolute; z-index: 1; left: 28px; right: 28px; bottom: 22px;
+      margin: 0; color: #fff; font-size: clamp(1.8rem, 6vw, 3.7rem);
+      text-shadow: 0 3px 18px rgba(0,0,0,.55);
+    }
+    .book-copy {
+      min-height: 0; overflow-y: auto;
+      padding: 20px 30px 72px;
+      font-size: clamp(.94rem, 2.2vw, 1.25rem); line-height: 1.75;
+      overscroll-behavior: contain;
+    }
+    .book-copy p { white-space: pre-line; }
+    .book-meta { color: var(--orange-dark); font-size: .8rem; font-weight: 900; letter-spacing: .08em; }
+    .book-close { position: absolute; z-index: 2; top: 16px; right: 16px; padding: 9px 14px; background: rgba(25,25,25,.68); box-shadow: none; }
+    .book-rest { position: absolute; z-index: 2; top: 16px; left: 16px; padding: 9px 14px; background: rgba(37, 80, 70, .88); box-shadow: none; }
+    .book-controls { position: absolute; z-index: 2; left: 18px; bottom: 18px; display: flex; gap: 8px; }
+    .book-controls button { padding: 9px 14px; box-shadow: none; }
+    .rest-overlay {
+      position: fixed; inset: 0; z-index: 30; display: none; place-items: center;
+      padding: 20px; overflow-y: auto; color: #eadfc9;
+      background: #03080c;
+    }
+    .rest-overlay.visible { display: grid; }
+    .rest-shell { width: min(560px, 100%); text-align: center; }
+    .rest-moon { color: #d2ad61; font-size: clamp(3rem, 15vw, 6rem); line-height: 1; }
+    .rest-kicker { color: #a59272; font-size: .75rem; font-weight: 900; letter-spacing: .16em; }
+    .rest-shell h2 { margin-top: 12px; color: #f3e8d2; font-size: clamp(1.5rem, 6vw, 2.5rem); }
+    .rest-message { min-height: 3em; color: #bfb39f; line-height: 1.8; }
+    .rest-time { margin: 24px 0; color: #887d6d; font-size: .82rem; }
+    .rest-time strong { display: block; margin-top: 5px; color: #d2ad61; font-size: 1.25rem; }
+    .rest-actions { display: grid; gap: 10px; margin: 0 auto; width: min(360px, 100%); }
+    .rest-actions button { min-height: 52px; background: #6d5732; box-shadow: none; }
+    .rest-actions .rest-finish { background: #263e36; }
+    .rest-actions .rest-back { color: #b9ad99; background: transparent; border: 1px solid #3b3933; }
+    .rest-disclaimer { margin: 22px auto 0; max-width: 420px; color: #6f685e; font-size: .72rem; line-height: 1.6; }
+    footer { max-width: 1050px; margin: auto; padding: 0 24px 32px; color: var(--muted); font-size: .82rem; }
+    footer a { color: var(--orange-dark); }
+    @media (max-width: 700px) {
+      .upload { grid-template-columns: 1fr; }
+      .mode-picker { grid-template-columns: 1fr; }
+      .auth-grid, .settings-grid { grid-template-columns: 1fr; }
+      .account-bar { align-items: flex-start; flex-direction: column; }
+      .reply-row { grid-template-columns: 1fr; }
+      .ok-button { width: 100%; }
+      .book { border-width: 6px; border-radius: 16px; }
+      .book-heading { left: 18px; right: 18px; bottom: 15px; }
+      .book-copy { padding: 15px 18px 64px; line-height: 1.6; }
+      .choice-grid { grid-template-columns: 1fr; }
+      .book-close { top: 10px; right: 10px; }
+      .book-rest { top: 10px; left: 10px; }
+      .book-controls { left: 12px; bottom: 12px; }
+    }
+    @media (max-height: 600px) {
+      .book { grid-template-rows: minmax(0, 48%) minmax(0, 52%); }
+      .book-heading { font-size: clamp(1.25rem, 5vh, 2rem); bottom: 10px; }
+      .book-copy { padding-top: 10px; font-size: .9rem; line-height: 1.5; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <p class="eyebrow">GEMINI MULTIMODAL AI × AIVISSPEECH</p>
+    <h1>絵から、いっしょに物語を。</h1>
+    <p class="lead">子どもの絵をAIが見て質問し、その答えを物語へ反映。ナレーターとキャラクターの声で読み聞かせます。</p>
+    <div class="trust-strip" aria-label="スクリーン依存を防ぐ設計">
+      <span>1回1冊で終わる</span>
+      <span>自動再生なし</span>
+      <span>おすすめ・広告なし</span>
+      <span>音声だけに切替</span>
+    </div>
+    <div class="health">
+      <span id="ai-health" class="badge">画像AIを確認中…</span>
+      <span id="tts-health" class="badge">音声AIを確認中…</span>
+    </div>
+  </header>
+
+  <main>
+    <section id="account-gate" class="card account-gate">
+      <span class="parent-label">FOR GUARDIANS</span>
+      <h2>保護者アカウントで、家庭のルールを守る</h2>
+      <p class="lead">作品を家族ごとに分け、1日の冊数・画面時間・寝る前モードの開始時刻を管理します。</p>
+      <p class="beta-notice">
+        現在は招待されたご家庭だけが利用できるプライベートベータです。
+        保護者の方が付き添い、気づいた点を運営へお知らせください。
+        <a href="/static/beta-guide.html" target="_blank" rel="noopener">ベータ版の使い方</a>
+      </p>
+      <div class="auth-grid">
+        <label>メールアドレス
+          <input id="auth-email" type="email" autocomplete="email" placeholder="parent@example.com">
+        </label>
+        <label>パスワード
+          <input id="auth-password" type="password" autocomplete="current-password" minlength="10" placeholder="10文字以上">
+        </label>
+        <label class="auth-invite">招待コード（新規登録時のみ）
+          <input id="auth-invite" type="text" autocomplete="one-time-code" placeholder="BETA-XXXXXX-XXXXXX">
+        </label>
+      </div>
+      <label class="consent-check account-terms" for="account-terms">
+        <input id="account-terms" type="checkbox">
+        <span>
+          新規登録にあたり
+          <a href="/static/terms.html" target="_blank" rel="noopener">ベータ利用規約</a>と
+          <a href="/static/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>
+          を確認し、同意します。
+        </span>
+      </label>
+      <div class="actions">
+        <button id="auth-login" type="button">ログイン</button>
+        <button id="auth-register" class="secondary" type="button">新しく登録</button>
+        <span id="auth-status" class="status"></span>
+      </div>
+    </section>
+
+    <div id="account-area" hidden>
+      <section class="account-bar">
+        <div class="account-identity">
+          <strong>保護者ログイン中</strong>
+          <small id="guardian-email"></small>
+        </div>
+        <div class="usage-pills">
+          <span id="book-usage" class="usage-pill">今日 0 / 3冊</span>
+          <span id="screen-usage" class="usage-pill">画面 0 / 20分</span>
+        </div>
+        <div class="account-actions">
+          <button id="settings-toggle" class="ghost" type="button">家庭設定</button>
+          <button id="auth-logout" class="ghost" type="button">ログアウト</button>
+        </div>
+      </section>
+      <section id="settings-panel" class="settings-panel" hidden>
+        <h2>家庭の利用ルール</h2>
+        <div class="settings-grid">
+          <label>1日の上限冊数
+            <input id="setting-books" type="number" min="1" max="10" value="3">
+          </label>
+          <label>明るい画面の上限（分）
+            <input id="setting-screen" type="number" min="5" max="120" value="20">
+          </label>
+          <label>寝る前モード開始
+            <input id="setting-bedtime" type="time" value="20:00">
+          </label>
+        </div>
+        <div class="actions">
+          <button id="settings-save" type="button">設定を保存</button>
+          <button id="account-delete" class="ghost" type="button">アカウントと全データを削除</button>
+          <span id="settings-status" class="status"></span>
+        </div>
+      </section>
+    </div>
+
+    <section id="experience-card" class="card experience-card" hidden>
+      <div id="screen-meter" class="screen-meter" aria-live="polite">
+        <span>今回の明るい画面時間</span>
+        <strong id="screen-time">0:00</strong>
+      </div>
+      <div class="experience-head">
+        <span class="parent-label">PARENT & CHILD EXPERIENCE</span>
+        <h2>親子で、1枚の写真から絵本をつくる</h2>
+        <p>保護者の方が写真を選んだら、あとは画面の案内に沿って親子でAIとお話ししてください。</p>
+      </div>
+      <div class="upload">
+        <div class="drop">
+          <div id="drop-text" class="drop-text">ここを押して<br>絵や写真を1枚選ぶ<br><small>選んだだけでは始まりません</small></div>
+          <img id="preview" alt="選んだ絵のプレビュー">
+          <input id="picture" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+        </div>
+        <div>
+          <label for="child-name">お子さまの呼び名</label>
+          <input id="child-name" type="text" value="きみ" maxlength="20">
+          <fieldset class="mode-picker">
+            <legend>今日の使い方</legend>
+            <label class="mode-option">
+              <input type="radio" name="experience-mode" value="day" checked>
+              <span><strong>日中モード</strong><small>絵本を親子で見て、最後は画面外の遊びへ</small></span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="experience-mode" value="bedtime">
+              <span><strong>寝る前モード</strong><small>完成後すぐ暗転し、音声だけで1冊聞いて終了</small></span>
+            </label>
+          </fieldset>
+          <p class="mode-note">初回だけマイクの利用を許可してください。録音は「停止」を押すまで続き、手入力と同時に使えます。</p>
+          <div class="consent-box">
+            <label class="consent-check" for="guardian-consent">
+              <input id="guardian-consent" type="checkbox">
+              <span>私は保護者です。画像と回答をGeminiで解析し、完成した絵本と一緒に保存することに同意します。</span>
+            </label>
+            <p class="consent-note">録音そのものは保存しません。保存データは下の削除ボタンから消去できます。公開前には正式な利用規約・プライバシーポリシーへ置き換えます。</p>
+            <button id="privacy-delete" class="ghost privacy-delete" type="button">この利用データをすべて削除</button>
+          </div>
+          <p id="auto-progress" class="auto-banner">写真を選んだら内容を確認し、「この写真で始める」を押してください。</p>
+          <div class="actions">
+            <button id="start-ok" type="button" disabled>この写真で始める</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="analysis-result" class="result">
+        <h3>Geminiが絵から見つけたこと</h3>
+        <p id="description"></p>
+        <p id="objects" class="mode-note"></p>
+        <p id="question" class="quote"></p>
+        <audio id="question-audio" controls></audio>
+      </div>
+
+      <div id="reply-panel" class="result reply-panel">
+        <label for="reply">お子さまの答え</label>
+        <div class="reply-row">
+          <textarea id="reply" placeholder="ここに手入力できます。例：お山へどんぐりを探しに行く！"></textarea>
+          <button id="story" class="ok-button" type="button">OK</button>
+        </div>
+        <div class="reply-actions">
+          <button id="record" class="secondary" type="button">🎙 録音を開始</button>
+          <span id="record-status" class="status">録音または手入力のあと、答えを確認してOKを押してください。</span>
+        </div>
+      </div>
+
+      <details class="manual-tools">
+        <summary>質問や録音を手動でやり直す</summary>
+        <div class="manual-actions">
+          <button id="analyze" class="ghost" type="button">絵をもう一度見る</button>
+        </div>
+        <p id="analyze-status" class="status"></p>
+        <p id="story-status" class="status"></p>
+        <article id="story-result" class="result">
+          <h3 id="story-title" class="story-title"></h3>
+          <p id="narration"></p>
+          <audio id="narrator-audio" controls></audio>
+          <p id="character-line" class="quote"></p>
+          <audio id="character-audio" controls></audio>
+          <audio id="full-story-audio" preload="metadata"></audio>
+          <audio id="ending-narrator-audio" preload="metadata"></audio>
+          <audio id="ending-character-audio" preload="metadata"></audio>
+          <audio id="ending-full-audio" preload="metadata"></audio>
+          <p><strong>つぎの一歩：</strong><span id="next-question"></span></p>
+          <p id="ai-mode" class="mode-note"></p>
+          <button id="delete-book" class="ghost" type="button" disabled>この作品を削除</button>
+        </article>
+      </details>
+    </section>
+  </main>
+
+  <section id="book-overlay" class="book-overlay" aria-label="完成した絵本">
+    <div class="book">
+      <button id="book-close" class="book-close" type="button">閉じる</button>
+      <button id="book-rest" class="book-rest" type="button">☾ 音声だけ</button>
+      <div class="book-visual">
+        <img id="book-image" alt="絵本に使われる子どもの絵">
+        <div class="cinematic-effects" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div class="character-orb" aria-hidden="true">★</div>
+        <h2 id="book-heading" class="book-heading"></h2>
+      </div>
+      <div class="book-copy">
+        <div id="book-meta" class="book-meta"></div>
+        <div id="book-text"></div>
+      </div>
+      <div class="book-controls">
+        <button id="book-prev" class="ghost" type="button">←</button>
+        <button id="book-play" class="secondary" type="button">▶ このページを読む</button>
+        <button id="book-next" class="ghost" type="button">→</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="rest-overlay" class="rest-overlay" aria-label="音声だけの読み聞かせ" aria-hidden="true">
+    <div class="rest-shell">
+      <div class="rest-moon" aria-hidden="true">☾</div>
+      <p class="rest-kicker">SCREEN REST MODE</p>
+      <h2 id="rest-title">画面を休ませる時間</h2>
+      <p id="rest-message" class="rest-message">再生を押したら、スマホを伏せて親子で聞いてください。</p>
+      <p class="rest-time">今回使った明るい画面時間<strong id="rest-screen-time">0:00</strong></p>
+      <div class="rest-actions">
+        <button id="rest-play" type="button">▶ 音声だけで読み聞かせ</button>
+        <button id="rest-finish" class="rest-finish" type="button">読み終えて、画面を閉じる</button>
+        <button id="rest-back" class="rest-back" type="button">絵本画面に戻る</button>
+      </div>
+      <p class="rest-disclaimer">Webアプリから端末を強制消灯することはできません。暗い画面に切り替えた後、端末を伏せるか電源ボタンで画面を消してください。</p>
+    </div>
+  </section>
+
+  <footer>
+    ローカルAivisSpeech Engine 1.2.0／ACML 1.0モデル「まお」「コハク」使用　
+    <a href="/static/terms.html" target="_blank">利用規約</a>・
+    <a href="/static/privacy.html" target="_blank">プライバシー</a>・
+    <a href="/static/beta-guide.html" target="_blank">お問い合わせ</a>
+  </footer>
+
+  <script>
+    const $ = (selector) => document.querySelector(selector);
+    const POLICY_VERSION = "2026-07-24-v1";
+    let betaStatus = {
+      enrollment_open: true,
+      invite_required: true,
+      terms_version: "beta-2026-07-28"
+    };
+    let guardian = null;
+    let guardianSettings = null;
+    let dailyUsage = null;
+    let analysis = null;
+    let consentId = null;
+    let currentBookId = null;
+    let microphoneStream = null;
+    let recorder = null;
+    let bookPages = [];
+    let bookPageIndex = 0;
+    let latestStory = null;
+    let screenStartedAt = null;
+    let accumulatedScreenMs = 0;
+    let screenTimer = null;
+    let restQueueIndex = 0;
+    let restIsPlaying = false;
+    let cinemaRunId = 0;
+    let lastReportedScreenMs = 0;
+    let screenReportInFlight = false;
+
+    function status(selector, message, isError = false) {
+      const element = $(selector);
+      element.textContent = message;
+      element.className = `status${isError ? " error" : ""}`;
+    }
+
+    function autoProgress(message, isError = false) {
+      const element = $("#auto-progress");
+      element.textContent = message;
+      element.style.color = isError ? "#b3261e" : "var(--green)";
+    }
+
+    function selectedExperienceMode() {
+      return document.querySelector('input[name="experience-mode"]:checked')?.value || "day";
+    }
+
+    function formatDuration(milliseconds) {
+      const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
+      const minutes = Math.floor(totalSeconds / 60);
+      return `${minutes}:${String(totalSeconds % 60).padStart(2, "0")}`;
+    }
+
+    function currentScreenMs() {
+      return accumulatedScreenMs + (screenStartedAt ? Date.now() - screenStartedAt : 0);
+    }
+
+    function updateScreenTimer() {
+      const formatted = formatDuration(currentScreenMs());
+      $("#screen-time").textContent = formatted;
+      $("#rest-screen-time").textContent = formatted;
+      if (currentScreenMs() - lastReportedScreenMs >= 60_000) {
+        void reportScreenTime();
+      }
+    }
+
+    function startScreenTimer() {
+      if (screenStartedAt) return;
+      screenStartedAt = Date.now();
+      $("#screen-meter").classList.add("visible");
+      updateScreenTimer();
+      screenTimer = window.setInterval(updateScreenTimer, 1000);
+    }
+
+    function pauseScreenTimer() {
+      if (screenStartedAt) accumulatedScreenMs += Date.now() - screenStartedAt;
+      screenStartedAt = null;
+      window.clearInterval(screenTimer);
+      screenTimer = null;
+      updateScreenTimer();
+      void reportScreenTime(true);
+    }
+
+    async function reportScreenTime(force = false) {
+      if (!guardian || screenReportInFlight) return;
+      const deltaMs = currentScreenMs() - lastReportedScreenMs;
+      const seconds = Math.min(600, Math.floor(deltaMs / 1000));
+      if (seconds <= 0 || (!force && seconds < 60)) return;
+      screenReportInFlight = true;
+      try {
+        dailyUsage = await jsonRequest("/api/v1/usage/screen", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({seconds})
+        });
+        lastReportedScreenMs += seconds * 1000;
+        updateUsageDisplay();
+      } catch (error) {
+        console.warn("画面時間を記録できませんでした", error);
+      } finally {
+        screenReportInFlight = false;
+      }
+    }
+
+    async function jsonRequest(url, options = {}) {
+      const response = await fetch(url, options);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+      return data;
+    }
+
+    function updateUsageDisplay() {
+      if (!dailyUsage) return;
+      const bookAtLimit = dailyUsage.books_remaining <= 0;
+      const screenAtLimit = dailyUsage.screen_seconds_remaining <= 0;
+      const book = $("#book-usage");
+      const screen = $("#screen-usage");
+      book.textContent = `今日 ${dailyUsage.books_created} / ${dailyUsage.daily_book_limit}冊`;
+      screen.textContent = `画面 ${Math.ceil(dailyUsage.screen_seconds / 60)} / ${dailyUsage.daily_screen_minutes}分`;
+      book.classList.toggle("limit", bookAtLimit);
+      screen.classList.toggle("limit", screenAtLimit);
+      if (bookAtLimit) {
+        autoProgress("今日の上限冊数に達しました。続きはまた明日にしましょう。");
+      } else if (screenAtLimit) {
+        autoProgress("今日の明るい画面時間に達しました。スマホを置いて過ごしましょう。");
+      }
+      updateStartButton();
+    }
+
+    function currentMinutesInTimezone(timezone) {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: timezone,
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+      }).formatToParts(new Date());
+      const hour = Number(parts.find((part) => part.type === "hour")?.value || 0);
+      const minute = Number(parts.find((part) => part.type === "minute")?.value || 0);
+      return hour * 60 + minute;
+    }
+
+    function applyScheduledMode() {
+      if (!guardianSettings) return;
+      const [hour, minute] = guardianSettings.bedtime_start.split(":").map(Number);
+      const now = currentMinutesInTimezone(guardianSettings.timezone);
+      const bedtime = hour * 60 + minute;
+      const shouldUseBedtime = now >= bedtime || now < 6 * 60;
+      const target = document.querySelector(
+        `input[name="experience-mode"][value="${shouldUseBedtime ? "bedtime" : "day"}"]`
+      );
+      if (target) target.checked = true;
+      autoProgress(
+        shouldUseBedtime
+          ? `家庭設定（${guardianSettings.bedtime_start}以降）により寝る前モードを選びました。変更もできます。`
+          : "日中モードです。完成後は1冊で終わり、画面外の遊びへつなげます。"
+      );
+    }
+
+    function applyAccountData(data) {
+      guardian = data.guardian;
+      guardianSettings = data.settings;
+      dailyUsage = data.usage;
+      $("#guardian-email").textContent = guardian.email;
+      $("#setting-books").value = guardianSettings.daily_book_limit;
+      $("#setting-screen").value = guardianSettings.daily_screen_minutes;
+      $("#setting-bedtime").value = guardianSettings.bedtime_start;
+      $("#account-gate").hidden = true;
+      $("#account-area").hidden = false;
+      $("#experience-card").hidden = false;
+      applyScheduledMode();
+      updateUsageDisplay();
+    }
+
+    function clearAccountData() {
+      guardian = null;
+      guardianSettings = null;
+      dailyUsage = null;
+      consentId = null;
+      analysis = null;
+      currentBookId = null;
+      $("#account-gate").hidden = false;
+      $("#account-area").hidden = true;
+      $("#experience-card").hidden = true;
+      $("#settings-panel").hidden = true;
+      $("#guardian-consent").checked = false;
+      pauseScreenTimer();
+    }
+
+    async function restoreAccount() {
+      try {
+        applyAccountData(await jsonRequest("/api/v1/auth/me"));
+      } catch {
+        clearAccountData();
+      }
+    }
+
+    async function authenticateAccount(endpoint) {
+      const email = $("#auth-email").value.trim();
+      const password = $("#auth-password").value;
+      if (!email || password.length < 10) {
+        throw new Error("メールアドレスと10文字以上のパスワードを入力してください");
+      }
+      const payload = {email, password};
+      if (endpoint.endsWith("/register")) {
+        if (!betaStatus.enrollment_open) {
+          throw new Error("現在、新規ベータ登録を一時停止しています");
+        }
+        if (betaStatus.invite_required && !$("#auth-invite").value.trim()) {
+          throw new Error("ベータ招待コードを入力してください");
+        }
+        if (!$("#account-terms").checked) {
+          throw new Error("利用規約とプライバシーポリシーを確認してください");
+        }
+        payload.invite_code = $("#auth-invite").value.trim();
+        payload.terms_accepted = true;
+        payload.terms_version = betaStatus.terms_version;
+      }
+      const data = await jsonRequest(endpoint, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+      });
+      $("#auth-password").value = "";
+      $("#auth-invite").value = "";
+      $("#account-terms").checked = false;
+      applyAccountData(data);
+      return data;
+    }
+
+    function updateStartButton() {
+      $("#start-ok").disabled = !(
+        guardian
+        && $("#picture").files[0]
+        && $("#guardian-consent").checked
+        && (!dailyUsage || (
+          dailyUsage.books_remaining > 0
+          && dailyUsage.screen_seconds_remaining > 0
+        ))
+      );
+    }
+
+    async function ensureConsent() {
+      if (!$("#guardian-consent").checked) {
+        throw new Error("保護者の方が内容を確認し、同意欄にチェックしてください");
+      }
+      if (consentId) return consentId;
+      const data = await jsonRequest("/api/v1/consents", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          guardian_confirmed: true,
+          policy_version: POLICY_VERSION,
+          purposes: [
+            "画像と回答を使ったAI絵本生成",
+            "完成した絵本の保存",
+            "サービス品質と安全性の維持"
+          ]
+        })
+      });
+      consentId = data.consent_id;
+      $("#privacy-delete").style.display = "inline-block";
+      return consentId;
+    }
+
+    async function discardUnfinishedAnalysis() {
+      if (!consentId || !analysis?.analysis_id || currentBookId) return;
+      await jsonRequest(
+        `/api/v1/analyses/${encodeURIComponent(analysis.analysis_id)}?consent_id=${encodeURIComponent(consentId)}`,
+        {method: "DELETE"}
+      );
+      analysis = null;
+    }
+
+    async function playToEnd(audio) {
+      audio.currentTime = 0;
+      await audio.play();
+      if (audio.ended) return;
+      await new Promise((resolve) => audio.addEventListener("ended", resolve, {once: true}));
+    }
+
+    async function checkHealth() {
+      try {
+        const data = await jsonRequest("/api/v1/health");
+        betaStatus = data.beta || betaStatus;
+        const ai = $("#ai-health");
+        ai.textContent = data.multimodal_ai.mode === "gemini"
+          ? `画像AI: ${data.multimodal_ai.model}`
+          : "画像AI: 発表用フォールバック";
+        ai.classList.add(data.multimodal_ai.mode === "gemini" ? "ok" : "warn");
+        const tts = $("#tts-health");
+        tts.textContent = data.tts.status === "ok"
+          ? `音声AI: ${data.tts.engine} ${data.tts.version}`
+          : "音声AI: 未接続";
+        tts.classList.add(data.tts.status === "ok" ? "ok" : "warn");
+      } catch {
+        $("#ai-health").textContent = "API未接続";
+        $("#ai-health").classList.add("warn");
+      }
+    }
+
+    async function acquireMicrophone() {
+      if (microphoneStream?.active) return microphoneStream;
+      microphoneStream = await navigator.mediaDevices.getUserMedia({audio: true});
+      return microphoneStream;
+    }
+
+    async function transcribeBlob(blob) {
+      status("#record-status", "Geminiが音声を文字にしています…");
+      autoProgress("Geminiが録音を文字起こししています…");
+      const form = new FormData();
+      form.append("file", blob, "child-reply.webm");
+      const data = await jsonRequest("/api/v1/transcribe", {method: "POST", body: form});
+      const typedText = $("#reply").value.trim();
+      $("#reply").value = typedText ? `${typedText} ${data.text}` : data.text;
+      status("#record-status", `認識結果：${data.text}`);
+      autoProgress("録音結果と手入力を確認し、よければ「OK」を押してください。");
+      return $("#reply").value;
+    }
+
+    async function toggleManualRecording() {
+      if (recorder?.state === "recording") {
+        recorder.stop();
+        $("#record").disabled = true;
+        status("#record-status", "録音を停止しました。文字起こし中です…");
+        return;
+      }
+
+      try {
+        const stream = await acquireMicrophone();
+        const chunks = [];
+        recorder = new MediaRecorder(stream);
+        recorder.ondataavailable = (event) => {
+          if (event.data.size) chunks.push(event.data);
+        };
+        recorder.onstop = async () => {
+          stream.getTracks().forEach((track) => track.stop());
+          microphoneStream = null;
+          $("#record").textContent = "🎙 録音を開始";
+          $("#record").disabled = false;
+          const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
+          try {
+            await transcribeBlob(blob);
+          } catch (error) {
+            status("#record-status", error.message, true);
+            autoProgress(error.message, true);
+          }
+        };
+        recorder.start();
+        $("#record").textContent = "■ 録音を停止";
+        status("#record-status", "録音中です。手入力しても録音は続きます。");
+        autoProgress("録音中：話し終わったら「録音を停止」を押してください。");
+      } catch {
+        status("#record-status", "マイクを利用できません。手入力してください。", true);
+        $("#reply").focus();
+      }
+    }
+
+    async function analyzePicture() {
+      const file = $("#picture").files[0];
+      if (!file) throw new Error("先に絵を選んでください");
+      await ensureConsent();
+      await discardUnfinishedAnalysis();
+      $("#analyze").disabled = true;
+      status("#analyze-status", "Geminiが絵を見ています…");
+      autoProgress("① Geminiが絵を理解しています…");
+      const form = new FormData();
+      form.append("file", file);
+      form.append("child_name", $("#child-name").value || "きみ");
+      form.append("consent_id", consentId);
+      analysis = await jsonRequest("/api/v1/analyze-picture", {method: "POST", body: form});
+      $("#description").textContent = analysis.image_description;
+      $("#objects").textContent = `要素：${(analysis.objects || []).join("・")} ／ 雰囲気：${analysis.mood}`;
+      $("#question").textContent = analysis.question;
+      $("#question-audio").src = `${analysis.audio_url}?t=${Date.now()}`;
+      $("#analysis-result").classList.add("visible");
+      status("#analyze-status", "Geminiの画像理解が完了しました");
+      $("#analyze").disabled = false;
+      return analysis;
+    }
+
+    async function createStory() {
+      if (!analysis) throw new Error("先に絵を見てもらってください");
+      const reply = $("#reply").value.trim();
+      if (!reply) throw new Error("子どもの答えを入力してください");
+      $("#story").disabled = true;
+      status("#story-status", "物語と2つの声を生成しています…");
+      autoProgress("⑤ Geminiが絵と答えから物語を作っています…");
+      const data = await jsonRequest("/api/v1/story", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          consent_id: consentId,
+          analysis_id: analysis.analysis_id,
+          image_description: analysis.image_description,
+          child_reply: reply,
+          child_name: $("#child-name").value || "きみ",
+          experience_mode: selectedExperienceMode()
+        })
+      });
+      $("#story-title").textContent = data.title;
+      $("#narration").textContent = data.story_text;
+      $("#character-line").textContent = data.character_line;
+      $("#next-question").textContent = data.next_action_prompt;
+      $("#narrator-audio").src = `${data.audio_url_narrator}?t=${Date.now()}`;
+      $("#character-audio").src = `${data.audio_url_character}?t=${Date.now()}`;
+      $("#full-story-audio").src = `${data.audio_url_full}?t=${Date.now()}`;
+      $("#ai-mode").textContent = data.ai_mode === "gemini"
+        ? "Google Geminiマルチモーダルモデルで生成"
+        : "発表用フォールバックで生成";
+      $("#story-result").classList.add("visible");
+      currentBookId = data.book_id;
+      $("#delete-book").disabled = false;
+      status("#story-status", "物語が完成し、保存されました");
+      dailyUsage = await jsonRequest("/api/v1/usage/today");
+      updateUsageDisplay();
+      $("#story").disabled = false;
+      return data;
+    }
+
+    function showBookPage(index) {
+      bookPageIndex = Math.max(0, Math.min(index, bookPages.length - 1));
+      const page = bookPages[bookPageIndex];
+      const book = document.querySelector(".book");
+      book.classList.remove(
+        "scene-cover", "scene-narration", "scene-character",
+        "scene-choice", "scene-ending"
+      );
+      book.classList.add(`scene-${page.scene || "narration"}`);
+      $("#book-heading").textContent = page.heading;
+      const textContainer = $("#book-text");
+      textContainer.replaceChildren();
+      if (page.choices) {
+        const intro = document.createElement("p");
+        intro.className = "choice-intro";
+        intro.textContent = "きみなら、どっちを選ぶ？";
+        const choices = document.createElement("div");
+        choices.className = "choice-grid";
+        for (const choice of page.choices) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = choice;
+          button.addEventListener("click", () => chooseStoryBranch(choice));
+          choices.append(button);
+        }
+        textContainer.append(intro, choices);
+      } else {
+        const copy = document.createElement("p");
+        copy.textContent = page.text;
+        textContainer.append(copy);
+      }
+      const copyPanel = document.querySelector(".book-copy");
+      copyPanel.classList.remove("scene-enter");
+      void copyPanel.offsetWidth;
+      copyPanel.classList.add("scene-enter");
+      $("#book-meta").textContent = `${bookPageIndex + 1} / ${bookPages.length}　${page.label}`;
+      $("#book-prev").disabled = bookPageIndex === 0;
+      $("#book-next").disabled = (
+        bookPageIndex === bookPages.length - 1 || Boolean(page.choices)
+      );
+      $("#book-play").disabled = Boolean(page.choices);
+      $("#book-play").textContent = page.scene === "cover"
+        ? "▶ シネマ再生"
+        : page.scene === "ending"
+          ? "▶ 選んだ結末を聞く"
+          : "▶ この場面を読む";
+    }
+
+    function stopBookAudio() {
+      cinemaRunId += 1;
+      document.querySelector(".book").classList.remove("playing-scene");
+      for (const audio of [
+        $("#narrator-audio"),
+        $("#character-audio"),
+        $("#ending-narrator-audio"),
+        $("#ending-character-audio"),
+        $("#ending-full-audio")
+      ]) {
+        audio.onended = null;
+        audio.pause();
+        audio.currentTime = 0;
+      }
+    }
+
+    function playCinematicSequence() {
+      stopBookAudio();
+      const runId = cinemaRunId;
+      const narrator = $("#narrator-audio");
+      const character = $("#character-audio");
+      showBookPage(1);
+      document.querySelector(".book").classList.add("playing-scene");
+      narrator.onended = () => {
+        if (runId !== cinemaRunId) return;
+        showBookPage(2);
+        document.querySelector(".book").classList.add("playing-scene");
+        character.onended = () => {
+          if (runId !== cinemaRunId) return;
+          document.querySelector(".book").classList.remove("playing-scene");
+          showBookPage(3);
+        };
+        character.play().catch(stopBookAudio);
+      };
+      narrator.play().catch(stopBookAudio);
+    }
+
+    function playEndingSequence() {
+      stopBookAudio();
+      const narrator = $("#ending-narrator-audio");
+      const character = $("#ending-character-audio");
+      document.querySelector(".book").classList.add("playing-scene");
+      narrator.onended = () => {
+        character.onended = () => {
+          document.querySelector(".book").classList.remove("playing-scene");
+        };
+        character.play().catch(stopBookAudio);
+      };
+      narrator.play().catch(stopBookAudio);
+    }
+
+    async function chooseStoryBranch(choice) {
+      const buttons = document.querySelectorAll(".choice-grid button");
+      buttons.forEach((button) => { button.disabled = true; });
+      const intro = document.querySelector(".choice-intro");
+      if (intro) intro.textContent = `「${choice}」の結末を作っています…`;
+      try {
+        const ending = await jsonRequest("/api/v1/story/continue", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            consent_id: consentId,
+            book_id: currentBookId,
+            selected_choice: choice,
+            child_name: $("#child-name").value || "きみ"
+          })
+        });
+        latestStory.selected_choice = choice;
+        latestStory.ending = ending;
+        $("#ending-narrator-audio").src = `${ending.audio_url_narrator}?t=${Date.now()}`;
+        $("#ending-character-audio").src = `${ending.audio_url_character}?t=${Date.now()}`;
+        $("#ending-full-audio").src = `${ending.audio_url_full}?t=${Date.now()}`;
+        $("#full-story-audio").src = `${ending.audio_url_full}?t=${Date.now()}`;
+        configureMediaSession(latestStory);
+        bookPages.push({
+          heading: "きみが えらんだ けつまつ",
+          text: `${ending.ending_text}\n\n「${ending.character_line}」\n\n${ending.next_action_prompt}`,
+          label: "選んだ結末",
+          scene: "ending"
+        });
+        showBookPage(bookPages.length - 1);
+        playEndingSequence();
+        autoProgress("選んだ結末で物語が完成しました。この1話でおしまいです。");
+      } catch (error) {
+        buttons.forEach((button) => { button.disabled = false; });
+        if (intro) intro.textContent = error.message;
+      }
+    }
+
+    function stopRestAudio() {
+      restIsPlaying = false;
+      restQueueIndex = 0;
+      for (const audio of [
+        $("#narrator-audio"),
+        $("#character-audio"),
+        $("#full-story-audio")
+      ]) {
+        audio.onended = null;
+        audio.pause();
+        audio.currentTime = 0;
+      }
+      $("#rest-play").textContent = "▶ 音声だけで読み聞かせ";
+    }
+
+    function playRestTrack(index) {
+      if (index > 0) {
+        restIsPlaying = false;
+        restQueueIndex = 0;
+        $("#rest-play").textContent = "もう一度聞く";
+        $("#rest-message").textContent = latestStory?.next_action_prompt
+          || "おしまい。画面を閉じて、親子で続きを話してみましょう。";
+        return;
+      }
+      restQueueIndex = index;
+      const audio = $("#full-story-audio");
+      audio.currentTime = 0;
+      audio.onended = () => playRestTrack(index + 1);
+      audio.play().catch(() => {
+        stopRestAudio();
+        $("#rest-message").textContent = "音声を再生できませんでした。端末の音量と再生許可を確認してください。";
+      });
+    }
+
+    function toggleRestReading() {
+      if (restIsPlaying) {
+        stopRestAudio();
+        $("#rest-message").textContent = "停止しました。もう一度押すと最初から読みます。";
+        return;
+      }
+      restIsPlaying = true;
+      $("#rest-play").textContent = "■ 読み聞かせを停止";
+      $("#rest-message").textContent = "読み聞かせ中です。スマホを伏せて、声だけを聞いてください。";
+      playRestTrack(0);
+    }
+
+    function configureMediaSession(data) {
+      if (!("mediaSession" in navigator)) return;
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: data.title,
+        artist: "親子のAI絵本",
+        album: data.experience_mode === "bedtime" ? "寝る前の1冊" : "今日の1冊",
+        artwork: [
+          {src: "/static/app-icon.svg", sizes: "any", type: "image/svg+xml"}
+        ]
+      });
+      const fullAudio = $("#full-story-audio");
+      navigator.mediaSession.setActionHandler("play", () => {
+        restIsPlaying = true;
+        $("#rest-play").textContent = "■ 読み聞かせを停止";
+        fullAudio.play().catch(() => {});
+      });
+      navigator.mediaSession.setActionHandler("pause", () => {
+        restIsPlaying = false;
+        fullAudio.pause();
+        $("#rest-play").textContent = "▶ 続きを聞く";
+      });
+      navigator.mediaSession.setActionHandler("stop", stopRestAudio);
+    }
+
+    function openRestMode(data) {
+      latestStory = data || latestStory;
+      stopBookAudio();
+      stopRestAudio();
+      pauseScreenTimer();
+      $("#book-overlay").classList.remove("visible");
+      $("#rest-title").textContent = latestStory?.experience_mode === "bedtime"
+        ? "この1冊で、おやすみ"
+        : "画面を伏せて、声だけで";
+      $("#rest-back").textContent = latestStory?.experience_mode === "bedtime"
+        ? "保護者画面に戻る"
+        : "絵本画面に戻る";
+      $("#rest-message").textContent = "再生を押したら、スマホを伏せて親子で聞いてください。";
+      $("#rest-overlay").classList.add("visible");
+      $("#rest-overlay").setAttribute("aria-hidden", "false");
+      $("#rest-play").focus();
+    }
+
+    function openAndReadBook(data) {
+      latestStory = data;
+      configureMediaSession(data);
+      $("#book-image").src = $("#preview").src;
+      bookPages = [
+        {heading: data.title, text: "きみの選択で結末が変わる物語", label: "ひょうし", scene: "cover"},
+        {heading: "", text: data.story_text, label: "物語が動きだす", scene: "narration"},
+        {heading: "", text: `「${data.character_line}」`, label: "キャラクター・コハク", scene: "character"},
+        {
+          heading: "つぎは どうする？",
+          text: "",
+          label: "きみが選ぶ番",
+          scene: "choice",
+          choices: data.choices || []
+        }
+      ];
+      if (data.experience_mode === "bedtime") {
+        openRestMode(data);
+        autoProgress("寝る前モードに切り替えました。音声を始めたらスマホを伏せてください。");
+      } else {
+        $("#book-overlay").classList.add("visible");
+        showBookPage(0);
+        autoProgress("絵本が完成しました。1冊読み終えたら、画面外の遊びへ移りましょう。");
+      }
+    }
+
+    $("#picture").addEventListener("change", async () => {
+      const file = $("#picture").files[0];
+      if (!file) return;
+      try {
+        await discardUnfinishedAnalysis();
+      } catch (error) {
+        autoProgress(`前の画像を削除できませんでした：${error.message}`, true);
+        return;
+      }
+      $("#preview").src = URL.createObjectURL(file);
+      startScreenTimer();
+      $("#preview").style.display = "block";
+      $("#drop-text").style.display = "none";
+      analysis = null;
+      currentBookId = null;
+      $("#reply").value = "";
+      $("#analysis-result").classList.remove("visible");
+      $("#reply-panel").classList.remove("visible");
+      $("#story-result").classList.remove("visible");
+      $("#delete-book").disabled = true;
+      updateStartButton();
+      autoProgress("写真を確認し、よければ「この写真で始める」を押してください。");
+    });
+
+    $("#start-ok").addEventListener("click", async () => {
+      $("#start-ok").disabled = true;
+      try {
+        await analyzePicture();
+        $("#reply-panel").classList.add("visible");
+        autoProgress("質問の再生ボタンを押して聞き、録音または手入力で答えてください。");
+      } catch (error) {
+        status("#analyze-status", error.message, true);
+        autoProgress(error.message, true);
+      } finally {
+        updateStartButton();
+      }
+    });
+
+    $("#guardian-consent").addEventListener("change", updateStartButton);
+
+    $("#auth-login").addEventListener("click", async () => {
+      try {
+        status("#auth-status", "ログインしています…");
+        await authenticateAccount("/api/v1/auth/login");
+        status("#auth-status", "");
+      } catch (error) {
+        status("#auth-status", error.message, true);
+      }
+    });
+
+    $("#auth-register").addEventListener("click", async () => {
+      try {
+        status("#auth-status", "アカウントを作成しています…");
+        await authenticateAccount("/api/v1/auth/register");
+        status("#auth-status", "");
+      } catch (error) {
+        status("#auth-status", error.message, true);
+      }
+    });
+
+    $("#auth-logout").addEventListener("click", async () => {
+      try {
+        await reportScreenTime(true);
+        await jsonRequest("/api/v1/auth/logout", {method: "POST"});
+      } finally {
+        clearAccountData();
+      }
+    });
+
+    $("#settings-toggle").addEventListener("click", () => {
+      $("#settings-panel").hidden = !$("#settings-panel").hidden;
+    });
+
+    $("#settings-save").addEventListener("click", async () => {
+      try {
+        status("#settings-status", "保存しています…");
+        guardianSettings = await jsonRequest("/api/v1/settings", {
+          method: "PUT",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            daily_book_limit: Number($("#setting-books").value),
+            daily_screen_minutes: Number($("#setting-screen").value),
+            bedtime_start: $("#setting-bedtime").value,
+            timezone: guardianSettings?.timezone || "Asia/Tokyo"
+          })
+        });
+        applyScheduledMode();
+        dailyUsage = await jsonRequest("/api/v1/usage/today");
+        updateUsageDisplay();
+        status("#settings-status", "家庭のルールを保存しました");
+      } catch (error) {
+        status("#settings-status", error.message, true);
+      }
+    });
+
+    $("#account-delete").addEventListener("click", async () => {
+      const password = window.prompt("確認のため、保護者パスワードを入力してください");
+      if (!password) return;
+      if (!window.confirm("アカウント、画像、作品、音声をすべて削除します。元に戻せません。")) return;
+      try {
+        await jsonRequest("/api/v1/auth/account", {
+          method: "DELETE",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({password})
+        });
+        clearAccountData();
+        status("#auth-status", "アカウントと保存データを削除しました");
+      } catch (error) {
+        status("#settings-status", error.message, true);
+      }
+    });
+
+    document.querySelectorAll('input[name="experience-mode"]').forEach((input) => {
+      input.addEventListener("change", () => {
+        const bedtime = selectedExperienceMode() === "bedtime";
+        autoProgress(
+          bedtime
+            ? "寝る前モード：完成後は暗い音声画面へ移り、1冊で終了します。"
+            : "日中モード：完成した絵本を見た後、画面外の遊びへつなげます。"
+        );
+      });
+    });
+
+    $("#delete-book").addEventListener("click", async () => {
+      if (!consentId || !currentBookId) return;
+      if (!window.confirm("この作品と元画像を削除します。よろしいですか？")) return;
+      try {
+        await jsonRequest(
+          `/api/v1/books/${encodeURIComponent(currentBookId)}?consent_id=${encodeURIComponent(consentId)}`,
+          {method: "DELETE"}
+        );
+        currentBookId = null;
+        $("#delete-book").disabled = true;
+        $("#story-result").classList.remove("visible");
+        $("#book-overlay").classList.remove("visible");
+        $("#rest-overlay").classList.remove("visible");
+        $("#rest-overlay").setAttribute("aria-hidden", "true");
+        autoProgress("作品と元画像を削除しました。");
+      } catch (error) {
+        autoProgress(error.message, true);
+      }
+    });
+
+    $("#privacy-delete").addEventListener("click", async () => {
+      if (!consentId) return;
+      if (!window.confirm("この利用中に保存した画像と作品をすべて削除します。よろしいですか？")) return;
+      try {
+        await jsonRequest(`/api/v1/consents/${encodeURIComponent(consentId)}`, {
+          method: "DELETE"
+        });
+        consentId = null;
+        analysis = null;
+        currentBookId = null;
+        $("#guardian-consent").checked = false;
+        $("#privacy-delete").style.display = "none";
+        $("#analysis-result").classList.remove("visible");
+        $("#reply-panel").classList.remove("visible");
+        $("#story-result").classList.remove("visible");
+        $("#book-overlay").classList.remove("visible");
+        $("#rest-overlay").classList.remove("visible");
+        $("#rest-overlay").setAttribute("aria-hidden", "true");
+        updateStartButton();
+        autoProgress("保存データを削除し、同意を無効化しました。再開する場合は、もう一度内容を確認してください。");
+      } catch (error) {
+        autoProgress(error.message, true);
+      }
+    });
+
+    $("#analyze").addEventListener("click", async () => {
+      try {
+        await analyzePicture();
+        $("#reply-panel").classList.add("visible");
+        autoProgress("質問の再生ボタンを押して聞き、録音または手入力で答えてください。");
+      } catch (error) {
+        status("#analyze-status", error.message, true);
+      }
+    });
+
+    $("#record").addEventListener("click", toggleManualRecording);
+
+    $("#story").addEventListener("click", async () => {
+      if (recorder?.state === "recording") {
+        status("#record-status", "先に「録音を停止」を押して、文字起こし結果を確認してください。", true);
+        autoProgress("録音中です。停止して回答を確認してから「OK」を押してください。", true);
+        return;
+      }
+      try {
+        const story = await createStory();
+        openAndReadBook(story);
+      } catch (error) {
+        $("#story").disabled = false;
+        status("#story-status", error.message, true);
+        autoProgress(error.message, true);
+      }
+    });
+
+    $("#reply").addEventListener("input", () => {
+      status(
+        "#record-status",
+        recorder?.state === "recording"
+          ? "録音中です。手入力内容も一緒に回答へ反映されます。"
+          : "手入力後、内容を確認して「OK」を押してください。"
+      );
+    });
+
+    $("#book-close").addEventListener("click", () => {
+      stopBookAudio();
+      $("#book-overlay").classList.remove("visible");
+    });
+    $("#book-prev").addEventListener("click", () => {
+      stopBookAudio();
+      showBookPage(bookPageIndex - 1);
+    });
+    $("#book-next").addEventListener("click", () => {
+      stopBookAudio();
+      showBookPage(bookPageIndex + 1);
+    });
+    $("#book-play").addEventListener("click", () => {
+      const page = bookPages[bookPageIndex];
+      if (page?.scene === "cover") {
+        playCinematicSequence();
+        return;
+      }
+      stopBookAudio();
+      document.querySelector(".book").classList.add("playing-scene");
+      const audio = page?.scene === "narration"
+        ? $("#narrator-audio")
+        : page?.scene === "character"
+          ? $("#character-audio")
+          : null;
+      if (page?.scene === "ending") {
+        playEndingSequence();
+        return;
+      }
+      if (audio) {
+        audio.onended = () => {
+          document.querySelector(".book").classList.remove("playing-scene");
+        };
+        audio.play().catch(() => {
+          document.querySelector(".book").classList.remove("playing-scene");
+        });
+      }
+    });
+    $("#book-rest").addEventListener("click", () => openRestMode(latestStory));
+    $("#rest-play").addEventListener("click", toggleRestReading);
+    $("#rest-finish").addEventListener("click", () => {
+      stopRestAudio();
+      pauseScreenTimer();
+      $("#rest-message").textContent = latestStory?.next_action_prompt
+        || "おしまい。端末の画面を閉じて、親子で続きを話してみましょう。";
+      $("#rest-play").textContent = "もう一度聞く";
+    });
+    $("#rest-back").addEventListener("click", () => {
+      stopRestAudio();
+      $("#rest-overlay").classList.remove("visible");
+      $("#rest-overlay").setAttribute("aria-hidden", "true");
+      startScreenTimer();
+      if (latestStory?.experience_mode === "bedtime") {
+        document.querySelector("#experience-card").scrollIntoView({behavior: "smooth"});
+      } else {
+        $("#book-overlay").classList.add("visible");
+        showBookPage(0);
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        pauseScreenTimer();
+      } else if (!$("#rest-overlay").classList.contains("visible") && $("#picture").files[0]) {
+        startScreenTimer();
+      }
+    });
+    window.addEventListener("pagehide", () => {
+      if (!guardian) return;
+      const seconds = Math.min(
+        600,
+        Math.floor((currentScreenMs() - lastReportedScreenMs) / 1000)
+      );
+      if (seconds > 0) {
+        navigator.sendBeacon(
+          "/api/v1/usage/screen",
+          new Blob(
+            [JSON.stringify({seconds})],
+            {type: "application/json"}
+          )
+        );
+      }
+    });
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+      });
+    }
+    checkHealth();
+    restoreAccount();
+  </script>
+</body>
+</html>

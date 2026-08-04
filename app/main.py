@@ -1,46 +1,828 @@
-from fastapi import FastAPI, UploadFile, File, Form
-from pydantic import BaseModel
+from io import BytesIO
+import os
+from pathlib import Path
+from typing import Literal
+from uuid import uuid4
+import wave
 
-app = FastAPI(title="Picture Story Generator API", version="0.1.0")
+from dotenv import load_dotenv
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
+from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
+from starlette.staticfiles import StaticFiles
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(PROJECT_ROOT / ".env")
+
+from app.services.multimodal_service import (  # noqa: E402
+    MultimodalAIError,
+    MultimodalAIService,
+)
+from app.services.account_service import (  # noqa: E402
+    AccountConflictError,
+    AccountService,
+    AuthenticationError,
+    BetaInviteError,
+    UsageLimitError,
+)
+from app.services.product_data_service import (  # noqa: E402
+    AnalysisNotFoundError,
+    BookNotFoundError,
+    ConsentNotFoundError,
+    ProductDataService,
+)
+from app.services.tts_service import AivisSpeechError, create_tts_service  # noqa: E402
+
+STATIC_DIR = PROJECT_ROOT / "static"
+DATA_DIR = Path(
+    os.getenv("APP_DATA_DIR", str(PROJECT_ROOT / "data"))
+).resolve()
+AUDIO_DIR = Path(
+    os.getenv("APP_AUDIO_DIR", str(STATIC_DIR / "audio"))
+).resolve()
+AUDIO_URL_PREFIX = os.getenv(
+    "AUDIO_URL_PREFIX", "/static/audio"
+).rstrip("/")
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+
+app = FastAPI(title="Picture Story Generator API", version="0.5.0")
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+if AUDIO_URL_PREFIX != "/static/audio":
+    app.mount(
+        AUDIO_URL_PREFIX,
+        StaticFiles(directory=str(AUDIO_DIR)),
+        name="generated-audio",
+    )
+tts_service = create_tts_service()
+multimodal_service = MultimodalAIService()
+BETA_INVITE_REQUIRED = os.getenv(
+    "BETA_INVITE_REQUIRED", "true"
+).lower() in {"1", "true", "yes"}
+BETA_ENROLLMENT_OPEN = os.getenv(
+    "BETA_ENROLLMENT_OPEN", "true"
+).lower() in {"1", "true", "yes"}
+BETA_TERMS_VERSION = os.getenv(
+    "BETA_TERMS_VERSION", "beta-2026-07-28"
+)
+account_service = AccountService(
+    database_path=DATA_DIR / "app.db",
+    require_invite=BETA_INVITE_REQUIRED,
+)
+product_data_service = ProductDataService(
+    database_path=DATA_DIR / "app.db",
+    media_root=DATA_DIR / "media",
+    audio_root=AUDIO_DIR,
+)
+SESSION_COOKIE = "psg_guardian_session"
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "").lower() in {"1", "true", "yes"}
+
 
 class StoryResponse(BaseModel):
+    book_id: str
+    title: str
     story_text: str
+    character_line: str
+    child_reply: str
     audio_url_narrator: str | None = None
     audio_url_character: str | None = None
+    audio_url_full: str | None = None
     next_action_prompt: str | None = None
+    ai_mode: str
+    experience_mode: Literal["day", "bedtime"]
+    choices: list[str]
+
+
+class StoryRequest(BaseModel):
+    consent_id: str
+    analysis_id: str
+    image_description: str
+    child_reply: str
+    child_name: str = "きみ"
+    experience_mode: Literal["day", "bedtime"] = "day"
+
+
+class StoryContinuationRequest(BaseModel):
+    consent_id: str
+    book_id: str
+    selected_choice: str
+    child_name: str = "きみ"
+
+
+class StoryContinuationResponse(BaseModel):
+    selected_choice: str
+    ending_text: str
+    character_line: str
+    next_action_prompt: str
+    audio_url_narrator: str
+    audio_url_character: str
+    audio_url_full: str
+    ai_mode: str
+
+
+class TTSRequest(BaseModel):
+    text: str
+    role: Literal["narrator", "character"] = "narrator"
+
+
+class ConsentRequest(BaseModel):
+    guardian_confirmed: bool
+    policy_version: str
+    purposes: list[str]
+
+
+class AuthRequest(BaseModel):
+    email: str
+    password: str
+    invite_code: str | None = None
+    terms_accepted: bool = False
+    terms_version: str | None = None
+
+
+class GuardianSettingsRequest(BaseModel):
+    daily_book_limit: int
+    daily_screen_minutes: int
+    bedtime_start: str
+    timezone: str = "Asia/Tokyo"
+
+
+class ScreenUsageRequest(BaseModel):
+    seconds: int
+
+
+class PasswordConfirmationRequest(BaseModel):
+    password: str
+
+
+async def current_guardian(request: Request) -> dict[str, str]:
+    try:
+        return await run_in_threadpool(
+            account_service.authenticate,
+            request.cookies.get(SESSION_COOKIE),
+        )
+    except AuthenticationError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
+def _set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=30 * 24 * 60 * 60,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="strict",
+        path="/",
+    )
+
 
 @app.get("/")
 def read_root():
-    return {"message": "Welcome to the Picture Story Generator API"}
-
-@app.post("/api/v1/analyze-picture")
-async def analyze_picture(file: UploadFile = File(...)):
-    """
-    画像をアップロードしてVision APIで解析し、子どもへの最初の「問いかけ」を生成するエンドポイント
-    """
-    # TODO: OpenAI Vision API (GPT-4o) 連携処理を実装
-    # 疑似レスポンス
     return {
-        "status": "success",
-        "question": "これは赤い車かな？ どこにお出かけするの？",
-        "audio_url": "/static/audio/question_001.wav"
+        "message": "Picture Story Generator multimodal AI",
+        "demo": "/static/demo.html",
+        "docs": "/docs",
+        "system_health": "/api/v1/health",
     }
 
-@app.post("/api/v1/generate-story", response_model=StoryResponse)
-async def generate_story(child_audio: UploadFile = File(...), context: str = Form(...)):
-    """
-    子どもの音声（返答）を受け取り、STTでテキスト化し、物語の続きを生成するエンドポイント
-    """
-    # TODO: Whisper APIで音声をテキスト化
-    # TODO: LLMで物語生成
-    # TODO: GPT-SoVITS等でナレーターとキャラクターの音声を生成
-    return StoryResponse(
-        story_text="「ブーブー！」赤い車は、大きなお山に向かって走り出しました。",
-        audio_url_narrator="/static/audio/narrator_001.wav",
-        audio_url_character="/static/audio/character_001.wav",
-        next_action_prompt="お山に着いたら、何をして遊ぶのかな？"
+
+@app.get("/api/v1/health")
+async def system_health():
+    try:
+        tts = await run_in_threadpool(tts_service.health)
+    except AivisSpeechError as exc:
+        tts = {"status": "error", "message": str(exc)}
+    return {
+        "status": (
+            "ready"
+            if tts.get("status") == "ok" and multimodal_service.is_live
+            else "demo_ready"
+        ),
+        "multimodal_ai": multimodal_service.health(),
+        "tts": tts,
+        "beta": {
+            "enrollment_open": BETA_ENROLLMENT_OPEN,
+            "invite_required": BETA_INVITE_REQUIRED,
+            "terms_version": BETA_TERMS_VERSION,
+        },
+    }
+
+
+@app.get("/api/v1/beta/status")
+async def beta_status():
+    return {
+        "name": "おやこ絵本 プライベートベータ",
+        "enrollment_open": BETA_ENROLLMENT_OPEN,
+        "invite_required": BETA_INVITE_REQUIRED,
+        "terms_version": BETA_TERMS_VERSION,
+        "terms_url": "/static/terms.html",
+        "privacy_url": "/static/privacy.html",
+        "guide_url": "/static/beta-guide.html",
+    }
+
+
+@app.get("/api/v1/tts/health")
+async def tts_health():
+    try:
+        return await run_in_threadpool(tts_service.health)
+    except AivisSpeechError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/v1/auth/register", status_code=201)
+async def register_guardian(request: AuthRequest, response: Response):
+    if not BETA_ENROLLMENT_OPEN:
+        raise HTTPException(
+            status_code=503,
+            detail="現在、新規ベータ登録を一時停止しています",
+        )
+    if not request.terms_accepted:
+        raise HTTPException(
+            status_code=422,
+            detail="利用規約とプライバシーポリシーへの同意が必要です",
+        )
+    if request.terms_version != BETA_TERMS_VERSION:
+        raise HTTPException(
+            status_code=409,
+            detail="規約が更新されました。内容を再確認してください",
+        )
+    try:
+        guardian, token = await run_in_threadpool(
+            account_service.register,
+            request.email,
+            request.password,
+            invite_code=request.invite_code,
+            terms_version=BETA_TERMS_VERSION,
+        )
+    except AccountConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except BetaInviteError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _set_session_cookie(response, token)
+    return {
+        "guardian": guardian,
+        "settings": await run_in_threadpool(
+            account_service.get_settings, guardian["id"]
+        ),
+        "usage": await run_in_threadpool(
+            account_service.get_usage, guardian["id"]
+        ),
+    }
+
+
+@app.post("/api/v1/auth/login")
+async def login_guardian(request: AuthRequest, response: Response):
+    try:
+        guardian, token = await run_in_threadpool(
+            account_service.login, request.email, request.password
+        )
+    except (AuthenticationError, ValueError) as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    _set_session_cookie(response, token)
+    return {
+        "guardian": guardian,
+        "settings": await run_in_threadpool(
+            account_service.get_settings, guardian["id"]
+        ),
+        "usage": await run_in_threadpool(
+            account_service.get_usage, guardian["id"]
+        ),
+    }
+
+
+@app.post("/api/v1/auth/logout")
+async def logout_guardian(request: Request, response: Response):
+    await run_in_threadpool(
+        account_service.logout, request.cookies.get(SESSION_COOKIE)
     )
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return {"status": "logged_out"}
+
+
+@app.delete("/api/v1/auth/account")
+async def delete_guardian_account(
+    request: PasswordConfirmationRequest,
+    response: Response,
+    guardian: dict = Depends(current_guardian),
+):
+    try:
+        await run_in_threadpool(
+            account_service.verify_password,
+            guardian["id"],
+            request.password,
+        )
+    except AuthenticationError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    await run_in_threadpool(
+        product_data_service.withdraw_all_for_guardian, guardian["id"]
+    )
+    await run_in_threadpool(account_service.delete_account, guardian["id"])
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return {"status": "account_deleted"}
+
+
+@app.get("/api/v1/auth/me")
+async def guardian_me(guardian: dict = Depends(current_guardian)):
+    return {
+        "guardian": guardian,
+        "settings": await run_in_threadpool(
+            account_service.get_settings, guardian["id"]
+        ),
+        "usage": await run_in_threadpool(
+            account_service.get_usage, guardian["id"]
+        ),
+    }
+
+
+@app.put("/api/v1/settings")
+async def update_guardian_settings(
+    request: GuardianSettingsRequest,
+    guardian: dict = Depends(current_guardian),
+):
+    try:
+        return await run_in_threadpool(
+            account_service.update_settings,
+            guardian["id"],
+            daily_book_limit=request.daily_book_limit,
+            daily_screen_minutes=request.daily_screen_minutes,
+            bedtime_start=request.bedtime_start,
+            timezone=request.timezone,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/v1/usage/today")
+async def today_usage(guardian: dict = Depends(current_guardian)):
+    return await run_in_threadpool(account_service.get_usage, guardian["id"])
+
+
+@app.post("/api/v1/usage/screen")
+async def report_screen_usage(
+    request: ScreenUsageRequest,
+    guardian: dict = Depends(current_guardian),
+):
+    try:
+        return await run_in_threadpool(
+            account_service.add_screen_seconds,
+            guardian["id"],
+            request.seconds,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/v1/consents", status_code=201)
+async def create_consent(
+    request: ConsentRequest,
+    guardian: dict = Depends(current_guardian),
+):
+    try:
+        return await run_in_threadpool(
+            product_data_service.create_consent,
+            guardian_id=guardian["id"],
+            guardian_confirmed=request.guardian_confirmed,
+            policy_version=request.policy_version,
+            purposes=request.purposes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.delete("/api/v1/consents/{consent_id}")
+async def withdraw_consent(
+    consent_id: str, guardian: dict = Depends(current_guardian)
+):
+    try:
+        await run_in_threadpool(
+            product_data_service.withdraw_consent,
+            consent_id,
+            guardian["id"],
+        )
+    except ConsentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"status": "withdrawn", "consent_id": consent_id}
+
+
+@app.get("/api/v1/books")
+async def list_books(
+    consent_id: str, guardian: dict = Depends(current_guardian)
+):
+    try:
+        books = await run_in_threadpool(
+            product_data_service.list_books, consent_id, guardian["id"]
+        )
+    except ConsentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"books": books}
+
+
+@app.delete("/api/v1/books/{book_id}")
+async def delete_book(
+    book_id: str,
+    consent_id: str,
+    guardian: dict = Depends(current_guardian),
+):
+    try:
+        await run_in_threadpool(
+            product_data_service.delete_book,
+            consent_id,
+            book_id,
+            guardian["id"],
+        )
+    except ConsentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except BookNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"status": "deleted", "book_id": book_id}
+
+
+@app.delete("/api/v1/analyses/{analysis_id}")
+async def delete_analysis(
+    analysis_id: str,
+    consent_id: str,
+    guardian: dict = Depends(current_guardian),
+):
+    try:
+        await run_in_threadpool(
+            product_data_service.delete_analysis,
+            consent_id,
+            analysis_id,
+            guardian["id"],
+        )
+    except ConsentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AnalysisNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"status": "deleted", "analysis_id": analysis_id}
+
+
+def _audio_path(prefix: str) -> tuple[Path, str]:
+    filename = f"{prefix}_{uuid4().hex}.wav"
+    return AUDIO_DIR / filename, f"{AUDIO_URL_PREFIX}/{filename}"
+
+
+async def _synthesize(text: str, role: str, prefix: str) -> str:
+    path, url = _audio_path(prefix)
+    try:
+        await run_in_threadpool(tts_service.generate_audio, text, path, role)
+    except (AivisSpeechError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return url
+
+
+def _combine_wav_files(source_urls: list[str], output_path: Path) -> None:
+    expected_format: tuple[int, int, int, str] | None = None
+    chunks: list[bytes] = []
+    params = None
+    for url in source_urls:
+        source_path = AUDIO_DIR / Path(url).name
+        with wave.open(str(source_path), "rb") as audio:
+            current_format = (
+                audio.getnchannels(),
+                audio.getsampwidth(),
+                audio.getframerate(),
+                audio.getcomptype(),
+            )
+            if expected_format is None:
+                expected_format = current_format
+                params = audio.getparams()
+            elif current_format != expected_format:
+                raise ValueError("音声形式が一致しないため結合できません")
+            chunks.append(audio.readframes(audio.getnframes()))
+    if params is None:
+        raise ValueError("結合する音声がありません")
+    with wave.open(str(output_path), "wb") as output:
+        output.setparams(params)
+        for chunk in chunks:
+            output.writeframes(chunk)
+
+
+async def _combine_story_audio(*audio_urls: str) -> str:
+    path, url = _audio_path("full_story")
+    try:
+        await run_in_threadpool(
+            _combine_wav_files,
+            list(audio_urls),
+            path,
+        )
+    except (OSError, ValueError, wave.Error) as exc:
+        path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=503,
+            detail=f"読み聞かせ音声を結合できませんでした: {exc}",
+        ) from exc
+    return url
+
+
+@app.post("/api/v1/tts/synthesize")
+async def synthesize_speech(
+    request: TTSRequest,
+    guardian: dict = Depends(current_guardian),
+):
+    del guardian
+    if not request.text.strip():
+        raise HTTPException(status_code=422, detail="読み上げる文章を入力してください")
+    audio_url = await _synthesize(request.text, request.role, request.role)
+    speaker, style = tts_service.role_voices[request.role]
+    return {
+        "status": "success",
+        "text": request.text,
+        "role": request.role,
+        "voice": f"{speaker}/{style}",
+        "audio_url": audio_url,
+    }
+
+
+@app.post("/api/v1/analyze-picture")
+async def analyze_picture(
+    file: UploadFile = File(...),
+    child_name: str = Form("きみ"),
+    consent_id: str = Form(...),
+    guardian: dict = Depends(current_guardian),
+):
+    try:
+        await run_in_threadpool(
+            product_data_service.require_active_consent,
+            consent_id,
+            guardian["id"],
+        )
+        await run_in_threadpool(
+            account_service.assert_usage_allowed, guardian["id"]
+        )
+    except ConsentNotFoundError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except UsageLimitError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+    media_type = file.content_type or ""
+    if media_type not in {"image/jpeg", "image/png", "image/webp", "image/gif"}:
+        raise HTTPException(status_code=415, detail="JPEG、PNG、WebP、GIFを選んでください")
+    image_bytes = await file.read()
+    if not image_bytes:
+        raise HTTPException(status_code=422, detail="画像ファイルが空です")
+    if len(image_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="画像は10MB以下にしてください")
+    expected_format = {
+        "image/jpeg": "JPEG",
+        "image/png": "PNG",
+        "image/webp": "WEBP",
+        "image/gif": "GIF",
+    }[media_type]
+    try:
+        with Image.open(BytesIO(image_bytes)) as image:
+            if image.format != expected_format:
+                raise HTTPException(
+                    status_code=415,
+                    detail="画像の内容とファイル形式が一致しません",
+                )
+            if image.width * image.height > 20_000_000:
+                raise HTTPException(
+                    status_code=413,
+                    detail="画像の縦横サイズが大きすぎます",
+                )
+            image.verify()
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=422, detail="画像ファイルを読み取れません"
+        ) from exc
+
+    try:
+        result = await run_in_threadpool(
+            multimodal_service.analyze_picture,
+            image_bytes,
+            media_type,
+            child_name.strip() or "きみ",
+        )
+    except MultimodalAIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    result["audio_url"] = await _synthesize(
+        result["question"], "character", "question"
+    )
+    result["analysis_id"] = await run_in_threadpool(
+        product_data_service.save_analysis,
+        guardian_id=guardian["id"],
+        consent_id=consent_id,
+        image_bytes=image_bytes,
+        media_type=media_type,
+        result=result,
+    )
+    return result
+
+
+@app.post("/api/v1/transcribe")
+async def transcribe_child_audio(
+    file: UploadFile = File(...),
+    guardian: dict = Depends(current_guardian),
+):
+    del guardian
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=422, detail="録音データが空です")
+    if len(audio_bytes) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="録音は15MB以下にしてください")
+    try:
+        text = await run_in_threadpool(
+            multimodal_service.transcribe,
+            audio_bytes,
+            file.filename or "reply.webm",
+            file.content_type or "audio/webm",
+        )
+    except MultimodalAIError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"text": text, "ai_mode": "gemini"}
+
+
+async def _create_story(
+    request: StoryRequest, guardian: dict[str, str]
+) -> StoryResponse:
+    try:
+        await run_in_threadpool(
+            product_data_service.require_active_consent,
+            request.consent_id,
+            guardian["id"],
+        )
+    except ConsentNotFoundError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    if not request.image_description.strip() or not request.child_reply.strip():
+        raise HTTPException(status_code=422, detail="絵の説明と子どもの返答が必要です")
+    try:
+        story = await run_in_threadpool(
+            multimodal_service.generate_story,
+            request.image_description,
+            request.child_reply,
+            request.child_name,
+            request.experience_mode,
+        )
+    except MultimodalAIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    narrator_url = await _synthesize(story["narration"], "narrator", "narrator")
+    character_url = await _synthesize(
+        story["character_line"], "character", "character"
+    )
+    full_audio_url = await _combine_story_audio(narrator_url, character_url)
+    try:
+        book_id = await run_in_threadpool(
+            product_data_service.save_story,
+            guardian_id=guardian["id"],
+            consent_id=request.consent_id,
+            analysis_id=request.analysis_id,
+            child_display_name=request.child_name,
+            experience_mode=request.experience_mode,
+            child_reply=request.child_reply,
+            story=story,
+            audio_url_narrator=narrator_url,
+            audio_url_character=character_url,
+            audio_url_full=full_audio_url,
+            ai_provider="Google Gemini",
+            ai_model=multimodal_service.model,
+            tts_config={
+                "engine": tts_service.engine_name,
+                "roles": tts_service.role_voices,
+            },
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await run_in_threadpool(account_service.increment_book, guardian["id"])
+    return StoryResponse(
+        book_id=book_id,
+        title=story["title"],
+        story_text=story["narration"],
+        character_line=story["character_line"],
+        child_reply=request.child_reply,
+        audio_url_narrator=narrator_url,
+        audio_url_character=character_url,
+        audio_url_full=full_audio_url,
+        next_action_prompt=story["next_question"],
+        ai_mode=story["ai_mode"],
+        experience_mode=request.experience_mode,
+        choices=story["choices"],
+    )
+
+
+@app.post("/api/v1/story", response_model=StoryResponse)
+async def create_story(
+    request: StoryRequest,
+    guardian: dict = Depends(current_guardian),
+):
+    return await _create_story(request, guardian)
+
+
+@app.post(
+    "/api/v1/story/continue",
+    response_model=StoryContinuationResponse,
+)
+async def continue_story(
+    request: StoryContinuationRequest,
+    guardian: dict = Depends(current_guardian),
+):
+    try:
+        book = await run_in_threadpool(
+            product_data_service.get_book,
+            request.consent_id,
+            request.book_id,
+            guardian["id"],
+        )
+    except (ConsentNotFoundError, BookNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if book["experience_mode"] != "day":
+        raise HTTPException(
+            status_code=422,
+            detail="寝る前モードでは選択ゲームを行いません",
+        )
+    if request.selected_choice not in book["choices"]:
+        raise HTTPException(status_code=422, detail="この作品にない選択肢です")
+    try:
+        ending = await run_in_threadpool(
+            multimodal_service.continue_story,
+            title=book["title"],
+            story_text=book["story_text"],
+            selected_choice=request.selected_choice,
+            child_name=request.child_name,
+        )
+    except MultimodalAIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    narrator_url = await _synthesize(
+        ending["narration"], "narrator", "ending_narrator"
+    )
+    character_url = await _synthesize(
+        ending["character_line"], "character", "ending_character"
+    )
+    full_audio_url = await _combine_story_audio(
+        book["audio_url_narrator"],
+        book["audio_url_character"],
+        narrator_url,
+        character_url,
+    )
+    try:
+        await run_in_threadpool(
+            product_data_service.save_ending,
+            guardian_id=guardian["id"],
+            consent_id=request.consent_id,
+            book_id=request.book_id,
+            selected_choice=request.selected_choice,
+            ending=ending,
+            audio_url_narrator=narrator_url,
+            audio_url_character=character_url,
+            audio_url_full=full_audio_url,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return StoryContinuationResponse(
+        selected_choice=request.selected_choice,
+        ending_text=ending["narration"],
+        character_line=ending["character_line"],
+        next_action_prompt=ending["next_question"],
+        audio_url_narrator=narrator_url,
+        audio_url_character=character_url,
+        audio_url_full=full_audio_url,
+        ai_mode=ending["ai_mode"],
+    )
+
+
+@app.post("/api/v1/generate-story", response_model=StoryResponse)
+async def generate_story_compat(
+    context: str = Form(...),
+    child_text: str = Form(...),
+    child_name: str = Form("きみ"),
+    experience_mode: Literal["day", "bedtime"] = Form("day"),
+    consent_id: str = Form(...),
+    analysis_id: str = Form(...),
+    guardian: dict = Depends(current_guardian),
+):
+    """Compatibility endpoint for consent-aware multipart clients."""
+    return await _create_story(
+        StoryRequest(
+            consent_id=consent_id,
+            analysis_id=analysis_id,
+            image_description=context,
+            child_reply=child_text,
+            child_name=child_name,
+            experience_mode=experience_mode,
+        ),
+        guardian,
+    )
+
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=8000)
