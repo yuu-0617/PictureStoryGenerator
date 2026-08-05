@@ -13,8 +13,15 @@ outputs/
 static/audio/*.wav
 .local/
 .env
+.env.*
+!.env.example
 data/app.db*
 data/media/
+
+# Frontend dependencies and build output
+node_modules/
+dist/
+*.log
 
 # From-scratch TTS: recordings, prepared features, runs, and checkpoints
 data/tts/
