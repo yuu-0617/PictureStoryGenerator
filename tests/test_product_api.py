@@ -235,3 +235,33 @@ def test_consent_analyze_story_list_and_delete(
     )
     assert delete_account.status_code == 200
     assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_ai_failure_shows_plain_message(monkeypatch) -> None:
+    from app.services.multimodal_service import MultimodalAIError
+
+    def boom(*args, **kwargs):
+        raise MultimodalAIError("Gemini APIの呼び出しに失敗しました: 401 key invalid")
+
+    class Broken:
+        model = "test"
+        transcribe = staticmethod(boom)
+
+    async def fake_guardian():
+        return {"id": "g1", "email": "p@example.com"}
+
+    monkeypatch.setattr(main, "multimodal_service", Broken())
+    main.app.dependency_overrides[main.current_guardian] = fake_guardian
+    try:
+        client = TestClient(main.app)
+        response = client.post(
+            "/api/v1/transcribe",
+            files={"file": ("a.webm", b"voice", "audio/webm")},
+        )
+    finally:
+        main.app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    detail = response.json()["detail"]
+    assert "Gemini" not in detail and "401" not in detail
+    assert detail == main.FRIENDLY_LISTEN_ERROR

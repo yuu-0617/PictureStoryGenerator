@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="icon" href="/static/app-icon.svg" type="image/svg+xml">
-  <title>Picture Story Generator</title>
+  <title>えほんのたね</title>
   <style>
     :root {
       --ink: #29343a; --muted: #69777e; --paper: #fffcf7;
@@ -54,11 +54,14 @@
     .step-no { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: white; font-weight: 900; }
     h2 { margin: 0; font-size: 1.35rem; }
     label { display: block; margin: 15px 0 8px; font-weight: 800; }
-    input[type="text"], textarea {
+    input[type="text"], input[type="email"], input[type="password"],
+    input[type="number"], input[type="time"], textarea {
       width: 100%; padding: 13px 15px; border: 1px solid var(--line); border-radius: 13px;
       background: #fff; color: var(--ink); font: inherit; outline: none;
     }
     textarea { min-height: 90px; resize: vertical; line-height: 1.65; }
+    label > input:not([type="checkbox"]):not([type="radio"]) { display: block; margin-top: 8px; font-size: 16px; }
+    .beta-notice a { color: var(--orange-dark); font-weight: 800; }
     input:focus, textarea:focus { border-color: var(--orange); box-shadow: 0 0 0 3px #ef6c3520; }
     .upload {
       display: grid; grid-template-columns: minmax(220px, .8fr) 1.2fr; gap: 22px; align-items: start;
@@ -360,30 +363,29 @@
 </head>
 <body>
   <header>
-    <p class="eyebrow">GEMINI MULTIMODAL AI × AIVISSPEECH</p>
+    <p class="eyebrow">えほんのたね</p>
     <h1>絵から、いっしょに物語を。</h1>
-    <p class="lead">子どもの絵をAIが見て質問し、その答えを物語へ反映。ナレーターとキャラクターの声で読み聞かせます。</p>
-    <div class="trust-strip" aria-label="スクリーン依存を防ぐ設計">
-      <span>1回1冊で終わる</span>
-      <span>自動再生なし</span>
-      <span>おすすめ・広告なし</span>
-      <span>音声だけに切替</span>
+    <p class="lead">お子さんの絵を見て、AIが「これなあに？」と聞きます。答えたことがそのままお話になり、声で読み聞かせます。</p>
+    <div class="trust-strip" aria-label="スマホに夢中にさせないための約束">
+      <span>1回1冊でおしまい</span>
+      <span>勝手に次が始まらない</span>
+      <span>広告なし</span>
+      <span>声だけでも聞ける</span>
     </div>
-    <div class="health">
-      <span id="ai-health" class="badge">画像AIを確認中…</span>
-      <span id="tts-health" class="badge">音声AIを確認中…</span>
+    <div class="health" hidden>
+      <span id="ai-health" class="badge warn"></span>
     </div>
   </header>
 
   <main>
     <section id="account-gate" class="card account-gate">
-      <span class="parent-label">FOR GUARDIANS</span>
-      <h2>保護者アカウントで、家庭のルールを守る</h2>
-      <p class="lead">作品を家族ごとに分け、1日の冊数・画面時間・寝る前モードの開始時刻を管理します。</p>
+      <span class="parent-label">おうちの方へ</span>
+      <h2>おうちの方のアカウントで始めます</h2>
+      <p class="lead">1日に作る冊数、画面を見る時間の上限、寝る前モードになる時刻を、おうちごとに決められます。</p>
       <p class="beta-notice">
-        現在は招待されたご家庭だけが利用できるプライベートベータです。
-        保護者の方が付き添い、気づいた点を運営へお知らせください。
-        <a href="/static/beta-guide.html" target="_blank" rel="noopener">ベータ版の使い方</a>
+        いまは、ご招待したご家庭だけのお試し版です。
+        お子さんと一緒に使って、気づいたことを教えてください。
+        <a href="/static/beta-guide.html" target="_blank" rel="noopener">お試し版の使い方</a>
       </p>
       <div class="auth-grid">
         <label>メールアドレス
@@ -392,17 +394,17 @@
         <label>パスワード
           <input id="auth-password" type="password" autocomplete="current-password" minlength="10" placeholder="10文字以上">
         </label>
-        <label class="auth-invite">招待コード（新規登録時のみ）
+        <label class="auth-invite">招待コード（はじめて登録するときだけ）
           <input id="auth-invite" type="text" autocomplete="one-time-code" placeholder="BETA-XXXXXX-XXXXXX">
         </label>
       </div>
       <label class="consent-check account-terms" for="account-terms">
         <input id="account-terms" type="checkbox">
         <span>
-          新規登録にあたり
-          <a href="/static/terms.html" target="_blank" rel="noopener">ベータ利用規約</a>と
+          登録の前に
+          <a href="/static/terms.html" target="_blank" rel="noopener">利用規約</a>と
           <a href="/static/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>
-          を確認し、同意します。
+          を読み、同意します。
         </span>
       </label>
       <div class="actions">
@@ -415,7 +417,7 @@
     <div id="account-area" hidden>
       <section class="account-bar">
         <div class="account-identity">
-          <strong>保護者ログイン中</strong>
+          <strong>ログイン中</strong>
           <small id="guardian-email"></small>
         </div>
         <div class="usage-pills">
@@ -423,26 +425,26 @@
           <span id="screen-usage" class="usage-pill">画面 0 / 20分</span>
         </div>
         <div class="account-actions">
-          <button id="settings-toggle" class="ghost" type="button">家庭設定</button>
+          <button id="settings-toggle" class="ghost" type="button">おうちのルール</button>
           <button id="auth-logout" class="ghost" type="button">ログアウト</button>
         </div>
       </section>
       <section id="settings-panel" class="settings-panel" hidden>
-        <h2>家庭の利用ルール</h2>
+        <h2>おうちのルール</h2>
         <div class="settings-grid">
-          <label>1日の上限冊数
+          <label>1日に作れる冊数
             <input id="setting-books" type="number" min="1" max="10" value="3">
           </label>
-          <label>明るい画面の上限（分）
+          <label>画面を見る時間の上限（分）
             <input id="setting-screen" type="number" min="5" max="120" value="20">
           </label>
-          <label>寝る前モード開始
+          <label>寝る前モードになる時刻
             <input id="setting-bedtime" type="time" value="20:00">
           </label>
         </div>
         <div class="actions">
-          <button id="settings-save" type="button">設定を保存</button>
-          <button id="account-delete" class="ghost" type="button">アカウントと全データを削除</button>
+          <button id="settings-save" type="button">保存する</button>
+          <button id="account-delete" class="ghost" type="button">アカウントと保存したものをすべて消す</button>
           <span id="settings-status" class="status"></span>
         </div>
       </section>
@@ -450,13 +452,13 @@
 
     <section id="experience-card" class="card experience-card" hidden>
       <div id="screen-meter" class="screen-meter" aria-live="polite">
-        <span>今回の明るい画面時間</span>
+        <span>画面を見ている時間</span>
         <strong id="screen-time">0:00</strong>
       </div>
       <div class="experience-head">
-        <span class="parent-label">PARENT & CHILD EXPERIENCE</span>
+        <span class="parent-label">親子でつくる</span>
         <h2>親子で、1枚の写真から絵本をつくる</h2>
-        <p>保護者の方が写真を選んだら、あとは画面の案内に沿って親子でAIとお話ししてください。</p>
+        <p>おうちの方が絵の写真を選んだら、あとは案内のとおりに、親子でAIとお話ししてください。</p>
       </div>
       <div class="upload">
         <div class="drop">
@@ -504,21 +506,21 @@
             <legend>今日の使い方</legend>
             <label class="mode-option">
               <input type="radio" name="experience-mode" value="day" checked>
-              <span><strong>日中モード</strong><small>絵本を親子で見て、最後は画面外の遊びへ</small></span>
+              <span><strong>昼のモード</strong><small>絵本を親子で見て、最後はスマホを置いて遊ぶ</small></span>
             </label>
             <label class="mode-option">
               <input type="radio" name="experience-mode" value="bedtime">
-              <span><strong>寝る前モード</strong><small>完成後すぐ暗転し、音声だけで1冊聞いて終了</small></span>
+              <span><strong>寝る前モード</strong><small>できたらすぐ画面が暗くなり、声だけで1冊聞いておしまい</small></span>
             </label>
           </fieldset>
-          <p class="mode-note">初回だけマイクの利用を許可してください。録音は「停止」を押すまで続き、手入力と同時に使えます。</p>
+          <p class="mode-note">はじめてのときだけ、マイクを使ってよいか聞かれます。「許可」を押してください。</p>
           <div class="consent-box">
             <label class="consent-check" for="guardian-consent">
               <input id="guardian-consent" type="checkbox">
-              <span>私は保護者です。画像と回答をGeminiで解析し、完成した絵本と一緒に保存することに同意します。</span>
+              <span>私はこの子の保護者です。絵と答えをAI（Google Gemini）に送ってお話を作り、できた絵本と一緒に保存することに同意します。</span>
             </label>
-            <p class="consent-note">録音そのものは保存しません。保存データは下の削除ボタンから消去できます。公開前には正式な利用規約・プライバシーポリシーへ置き換えます。</p>
-            <button id="privacy-delete" class="ghost privacy-delete" type="button">この利用データをすべて削除</button>
+            <p class="consent-note">録音した声そのものは保存しません。保存したものは、下のボタンでいつでも消せます。</p>
+            <button id="privacy-delete" class="ghost privacy-delete" type="button">保存したものをすべて消す</button>
           </div>
           <p id="auto-progress" class="auto-banner">写真を選んだら内容を確認し、「この写真で始める」を押してください。</p>
           <div class="actions">
@@ -528,7 +530,7 @@
       </div>
 
       <div id="analysis-result" class="result">
-        <h3>Geminiが絵から見つけたこと</h3>
+        <h3>AIが絵から見つけたこと</h3>
         <p id="description"></p>
         <p id="objects" class="mode-note"></p>
         <p id="question" class="quote"></p>
@@ -536,21 +538,21 @@
       </div>
 
       <div id="reply-panel" class="result reply-panel">
-        <label for="reply">お子さまの答え</label>
+        <label for="reply">お子さんの答え</label>
         <div class="reply-row">
-          <textarea id="reply" placeholder="ここに手入力できます。例：お山へどんぐりを探しに行く！"></textarea>
+          <textarea id="reply" placeholder="文字でも書けます。例：お山へどんぐりを探しに行く！"></textarea>
           <button id="story" class="ok-button" type="button">OK</button>
         </div>
         <div class="reply-actions">
-          <button id="record" class="secondary" type="button">🎙 録音を開始</button>
-          <span id="record-status" class="status">録音または手入力のあと、答えを確認してOKを押してください。</span>
+          <button id="record" class="secondary" type="button">🎙 声で答える</button>
+          <span id="record-status" class="status">声か文字で答えたら、「OK」を押してください。</span>
         </div>
       </div>
 
       <details class="manual-tools">
-        <summary>質問や録音を手動でやり直す</summary>
+        <summary>うまくいかないとき</summary>
         <div class="manual-actions">
-          <button id="analyze" class="ghost" type="button">絵をもう一度見る</button>
+          <button id="analyze" class="ghost" type="button">AIに絵をもう一度見てもらう</button>
         </div>
         <p id="analyze-status" class="status"></p>
         <p id="story-status" class="status"></p>
@@ -566,7 +568,7 @@
           <audio id="ending-full-audio" preload="metadata"></audio>
           <p><strong>つぎの一歩：</strong><span id="next-question"></span></p>
           <p id="ai-mode" class="mode-note"></p>
-          <button id="delete-book" class="ghost" type="button" disabled>この作品を削除</button>
+          <button id="delete-book" class="ghost" type="button" disabled>この絵本を消す</button>
         </article>
       </details>
     </section>
@@ -602,18 +604,18 @@
       <p class="rest-kicker">SCREEN REST MODE</p>
       <h2 id="rest-title">画面を休ませる時間</h2>
       <p id="rest-message" class="rest-message">再生を押したら、スマホを伏せて親子で聞いてください。</p>
-      <p class="rest-time">今回使った明るい画面時間<strong id="rest-screen-time">0:00</strong></p>
+      <p class="rest-time">画面を見ていた時間<strong id="rest-screen-time">0:00</strong></p>
       <div class="rest-actions">
-        <button id="rest-play" type="button">▶ 音声だけで読み聞かせ</button>
+        <button id="rest-play" type="button">▶ 声だけで読み聞かせ</button>
         <button id="rest-finish" class="rest-finish" type="button">読み終えて、画面を閉じる</button>
         <button id="rest-back" class="rest-back" type="button">絵本画面に戻る</button>
       </div>
-      <p class="rest-disclaimer">Webアプリから端末を強制消灯することはできません。暗い画面に切り替えた後、端末を伏せるか電源ボタンで画面を消してください。</p>
+      <p class="rest-disclaimer">この画面からスマホの画面を消すことはできません。スマホを伏せて置くか、電源ボタンで画面を消してください。</p>
     </div>
   </section>
 
   <footer>
-    ローカルAivisSpeech Engine 1.2.0／ACML 1.0モデル「まお」「コハク」使用　
+    <span id="voice-credit" hidden>読み上げの声：AivisSpeech「まお」「コハク」　</span>
     <a href="/static/terms.html" target="_blank">利用規約</a>・
     <a href="/static/privacy.html" target="_blank">プライバシー</a>・
     <a href="/static/beta-guide.html" target="_blank">お問い合わせ</a>
@@ -811,9 +813,9 @@
       book.classList.toggle("limit", bookAtLimit);
       screen.classList.toggle("limit", screenAtLimit);
       if (bookAtLimit) {
-        autoProgress("今日の上限冊数に達しました。続きはまた明日にしましょう。");
+        autoProgress("今日作れる冊数はおしまいです。続きはまた明日にしましょう。");
       } else if (screenAtLimit) {
-        autoProgress("今日の明るい画面時間に達しました。スマホを置いて過ごしましょう。");
+        autoProgress("今日の画面の時間はおしまいです。スマホを置いて過ごしましょう。");
       }
       updateStartButton();
     }
@@ -842,8 +844,8 @@
       if (target) target.checked = true;
       autoProgress(
         shouldUseBedtime
-          ? `家庭設定（${guardianSettings.bedtime_start}以降）により寝る前モードを選びました。変更もできます。`
-          : "日中モードです。完成後は1冊で終わり、画面外の遊びへつなげます。"
+          ? `${guardianSettings.bedtime_start}をすぎたので、寝る前モードにしました。変えることもできます。`
+          : "昼のモードです。1冊できたらおしまいで、最後はスマホを置いて遊びます。"
       );
     }
 
@@ -894,13 +896,13 @@
       const payload = {email, password};
       if (endpoint.endsWith("/register")) {
         if (!betaStatus.enrollment_open) {
-          throw new Error("現在、新規ベータ登録を一時停止しています");
+          throw new Error("いまは新しい登録を受け付けていません");
         }
         if (betaStatus.invite_required && !$("#auth-invite").value.trim()) {
-          throw new Error("ベータ招待コードを入力してください");
+          throw new Error("招待コードを入れてください");
         }
         if (!$("#account-terms").checked) {
-          throw new Error("利用規約とプライバシーポリシーを確認してください");
+          throw new Error("利用規約とプライバシーポリシーを読んで、チェックを入れてください");
         }
         payload.invite_code = $("#auth-invite").value.trim();
         payload.terms_accepted = true;
@@ -973,19 +975,19 @@
       try {
         const data = await jsonRequest("/api/v1/health");
         betaStatus = data.beta || betaStatus;
-        const ai = $("#ai-health");
-        ai.textContent = data.multimodal_ai.mode === "gemini"
-          ? `画像AI: ${data.multimodal_ai.model}`
-          : "画像AI: 発表用フォールバック";
-        ai.classList.add(data.multimodal_ai.mode === "gemini" ? "ok" : "warn");
-        const tts = $("#tts-health");
-        tts.textContent = data.tts.status === "ok"
-          ? `音声AI: ${data.tts.engine} ${data.tts.version}`
-          : "音声AI: 未接続";
-        tts.classList.add(data.tts.status === "ok" ? "ok" : "warn");
+        // 正常なときは何も出さない。困ったときだけ、やさしい言葉で1つ出す
+        $("#voice-credit").hidden = data.tts.engine !== "AivisSpeech";
+        let warning = "";
+        if (data.multimodal_ai.mode !== "gemini") {
+          warning = "お試し表示中：AIは使わず、見本のお話が出ます";
+        } else if (data.tts.status !== "ok") {
+          warning = "いま、読み上げの声が使えません。お話は文字で読めます";
+        }
+        $("#ai-health").textContent = warning;
+        $(".health").hidden = !warning;
       } catch {
-        $("#ai-health").textContent = "API未接続";
-        $("#ai-health").classList.add("warn");
+        $("#ai-health").textContent = "うまくつながりません。電波のよい場所で、もう一度開いてください";
+        $(".health").hidden = false;
       }
     }
 
@@ -996,15 +998,15 @@
     }
 
     async function transcribeBlob(blob) {
-      status("#record-status", "Geminiが音声を文字にしています…");
-      autoProgress("Geminiが録音を文字起こししています…");
+      status("#record-status", "声を文字にしています…");
+      autoProgress("声を文字にしています…");
       const form = new FormData();
       form.append("file", blob, "child-reply.webm");
       const data = await jsonRequest("/api/v1/transcribe", {method: "POST", body: form});
       const typedText = $("#reply").value.trim();
       $("#reply").value = typedText ? `${typedText} ${data.text}` : data.text;
-      status("#record-status", `認識結果：${data.text}`);
-      autoProgress("録音結果と手入力を確認し、よければ「OK」を押してください。");
+      status("#record-status", `聞き取った言葉：${data.text}`);
+      autoProgress("聞き取った言葉を確かめて、よければ「OK」を押してください。");
       return $("#reply").value;
     }
 
@@ -1012,7 +1014,7 @@
       if (recorder?.state === "recording") {
         recorder.stop();
         $("#record").disabled = true;
-        status("#record-status", "録音を停止しました。文字起こし中です…");
+        status("#record-status", "声を文字にしています…");
         return;
       }
 
@@ -1026,7 +1028,7 @@
         recorder.onstop = async () => {
           stream.getTracks().forEach((track) => track.stop());
           microphoneStream = null;
-          $("#record").textContent = "🎙 録音を開始";
+          $("#record").textContent = "🎙 声で答える";
           $("#record").disabled = false;
           const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
           try {
@@ -1037,11 +1039,11 @@
           }
         };
         recorder.start();
-        $("#record").textContent = "■ 録音を停止";
-        status("#record-status", "録音中です。手入力しても録音は続きます。");
-        autoProgress("録音中：話し終わったら「録音を停止」を押してください。");
+        $("#record").textContent = "■ 話し終わった";
+        status("#record-status", "聞いています。話し終わったらボタンを押してください。");
+        autoProgress("聞いています。話し終わったら「話し終わった」を押してください。");
       } catch {
-        status("#record-status", "マイクを利用できません。手入力してください。", true);
+        status("#record-status", "マイクが使えません。文字で書いてください。", true);
         $("#reply").focus();
       }
     }
@@ -1052,8 +1054,8 @@
       await ensureConsent();
       await discardUnfinishedAnalysis();
       $("#analyze").disabled = true;
-      status("#analyze-status", "Geminiが絵を見ています…");
-      autoProgress("① Geminiが絵を理解しています…");
+      status("#analyze-status", "AIが絵を見ています…");
+      autoProgress("AIが絵を見ています…");
       const form = new FormData();
       form.append("file", file);
       form.append("child_name", $("#child-name").value || "きみ");
@@ -1061,22 +1063,22 @@
       form.append("consent_id", consentId);
       analysis = await jsonRequest("/api/v1/analyze-picture", {method: "POST", body: form});
       $("#description").textContent = analysis.image_description;
-      $("#objects").textContent = `要素：${(analysis.objects || []).join("・")} ／ 雰囲気：${analysis.mood}`;
+      $("#objects").textContent = `見つけたもの：${(analysis.objects || []).join("・")} ／ ふんいき：${analysis.mood}`;
       $("#question").textContent = analysis.question;
       $("#question-audio").src = `${analysis.audio_url}?t=${Date.now()}`;
       $("#analysis-result").classList.add("visible");
-      status("#analyze-status", "Geminiの画像理解が完了しました");
+      status("#analyze-status", "AIが絵を見終わりました");
       $("#analyze").disabled = false;
       return analysis;
     }
 
     async function createStory() {
-      if (!analysis) throw new Error("先に絵を見てもらってください");
+      if (!analysis) throw new Error("先に、AIに絵を見てもらってください");
       const reply = $("#reply").value.trim();
-      if (!reply) throw new Error("子どもの答えを入力してください");
+      if (!reply) throw new Error("お子さんの答えを、声か文字で入れてください");
       $("#story").disabled = true;
-      status("#story-status", "物語と2つの声を生成しています…");
-      autoProgress("⑤ Geminiが絵と答えから物語を作っています…");
+      status("#story-status", "お話と読み上げの声を作っています…");
+      autoProgress("絵と答えから、お話を作っています…");
       const data = await jsonRequest("/api/v1/story", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
@@ -1101,13 +1103,13 @@
       $("#character-audio").src = `${data.audio_url_character}?t=${Date.now()}`;
       $("#full-story-audio").src = `${data.audio_url_full}?t=${Date.now()}`;
       $("#ai-mode").textContent = data.ai_mode === "gemini"
-        ? "Google Geminiマルチモーダルモデルで生成"
-        : "発表用フォールバックで生成";
+        ? "AI（Google Gemini）が作りました"
+        : "お試し用の見本のお話です";
       $("#story-result").classList.add("visible");
       $("#today-note").value = "";
       currentBookId = data.book_id;
       $("#delete-book").disabled = false;
-      status("#story-status", "物語が完成し、保存されました");
+      status("#story-status", "お話ができて、保存しました");
       dailyUsage = await jsonRequest("/api/v1/usage/today");
       updateUsageDisplay();
       $("#story").disabled = false;
@@ -1246,7 +1248,7 @@
         });
         showBookPage(bookPages.length - 1);
         playEndingSequence();
-        autoProgress("選んだ結末で物語が完成しました。この1話でおしまいです。");
+        autoProgress("選んだ結末で、お話ができました。このお話はここでおしまいです。");
       } catch (error) {
         buttons.forEach((button) => { button.disabled = false; });
         if (intro) intro.textContent = error.message;
@@ -1265,7 +1267,7 @@
         audio.pause();
         audio.currentTime = 0;
       }
-      $("#rest-play").textContent = "▶ 音声だけで読み聞かせ";
+      $("#rest-play").textContent = "▶ 声だけで読み聞かせ";
     }
 
     function playRestTrack(index) {
@@ -1359,11 +1361,11 @@
       ];
       if (data.experience_mode === "bedtime") {
         openRestMode(data);
-        autoProgress("寝る前モードに切り替えました。音声を始めたらスマホを伏せてください。");
+        autoProgress("寝る前モードです。読み聞かせを始めたら、スマホを伏せてください。");
       } else {
         $("#book-overlay").classList.add("visible");
         showBookPage(0);
-        autoProgress("絵本が完成しました。1冊読み終えたら、画面外の遊びへ移りましょう。");
+        autoProgress("絵本ができました。1冊読み終えたら、スマホを置いて遊びましょう。");
       }
     }
 
@@ -1373,7 +1375,7 @@
       try {
         await discardUnfinishedAnalysis();
       } catch (error) {
-        autoProgress(`前の画像を削除できませんでした：${error.message}`, true);
+        autoProgress(`前の写真を消せませんでした：${error.message}`, true);
         return;
       }
       $("#preview").src = URL.createObjectURL(file);
@@ -1396,7 +1398,7 @@
       try {
         await analyzePicture();
         $("#reply-panel").classList.add("visible");
-        autoProgress("質問の再生ボタンを押して聞き、録音または手入力で答えてください。");
+        autoProgress("▶ を押して質問を聞き、声か文字で答えてください。");
       } catch (error) {
         status("#analyze-status", error.message, true);
         autoProgress(error.message, true);
@@ -1456,7 +1458,7 @@
         applyScheduledMode();
         dailyUsage = await jsonRequest("/api/v1/usage/today");
         updateUsageDisplay();
-        status("#settings-status", "家庭のルールを保存しました");
+        status("#settings-status", "おうちのルールを保存しました");
       } catch (error) {
         status("#settings-status", error.message, true);
       }
@@ -1465,7 +1467,7 @@
     $("#account-delete").addEventListener("click", async () => {
       const password = window.prompt("確認のため、保護者パスワードを入力してください");
       if (!password) return;
-      if (!window.confirm("アカウント、画像、作品、音声をすべて削除します。元に戻せません。")) return;
+      if (!window.confirm("アカウントと、写真・絵本・声をすべて消します。元には戻せません。")) return;
       try {
         await jsonRequest("/api/v1/auth/account", {
           method: "DELETE",
@@ -1474,7 +1476,7 @@
         });
         clearAccountData();
         clearChildProfile();
-        status("#auth-status", "アカウントと保存データを削除しました");
+        status("#auth-status", "アカウントと保存したものを消しました");
       } catch (error) {
         status("#settings-status", error.message, true);
       }
@@ -1485,15 +1487,15 @@
         const bedtime = selectedExperienceMode() === "bedtime";
         autoProgress(
           bedtime
-            ? "寝る前モード：完成後は暗い音声画面へ移り、1冊で終了します。"
-            : "日中モード：完成した絵本を見た後、画面外の遊びへつなげます。"
+            ? "寝る前モード：できたら画面が暗くなり、声だけで1冊聞いておしまいです。"
+            : "昼のモード：絵本を見たあと、スマホを置いて遊びます。"
         );
       });
     });
 
     $("#delete-book").addEventListener("click", async () => {
       if (!consentId || !currentBookId) return;
-      if (!window.confirm("この作品と元画像を削除します。よろしいですか？")) return;
+      if (!window.confirm("この絵本と写真を消します。よろしいですか？")) return;
       try {
         await jsonRequest(
           `/api/v1/books/${encodeURIComponent(currentBookId)}?consent_id=${encodeURIComponent(consentId)}`,
@@ -1505,7 +1507,7 @@
         $("#book-overlay").classList.remove("visible");
         $("#rest-overlay").classList.remove("visible");
         $("#rest-overlay").setAttribute("aria-hidden", "true");
-        autoProgress("作品と元画像を削除しました。");
+        autoProgress("絵本と写真を消しました。");
       } catch (error) {
         autoProgress(error.message, true);
       }
@@ -1513,7 +1515,7 @@
 
     $("#privacy-delete").addEventListener("click", async () => {
       if (!consentId) return;
-      if (!window.confirm("この利用中に保存した画像と作品をすべて削除します。よろしいですか？")) return;
+      if (!window.confirm("今回保存した写真と絵本を、すべて消します。よろしいですか？")) return;
       try {
         await jsonRequest(`/api/v1/consents/${encodeURIComponent(consentId)}`, {
           method: "DELETE"
@@ -1531,7 +1533,7 @@
         $("#rest-overlay").classList.remove("visible");
         $("#rest-overlay").setAttribute("aria-hidden", "true");
         updateStartButton();
-        autoProgress("保存データを削除し、同意を無効化しました。再開する場合は、もう一度内容を確認してください。");
+        autoProgress("保存したものを消して、同意も取り消しました。続けるときは、もう一度チェックを入れてください。");
       } catch (error) {
         autoProgress(error.message, true);
       }
@@ -1541,7 +1543,7 @@
       try {
         await analyzePicture();
         $("#reply-panel").classList.add("visible");
-        autoProgress("質問の再生ボタンを押して聞き、録音または手入力で答えてください。");
+        autoProgress("▶ を押して質問を聞き、声か文字で答えてください。");
       } catch (error) {
         status("#analyze-status", error.message, true);
       }
@@ -1551,8 +1553,8 @@
 
     $("#story").addEventListener("click", async () => {
       if (recorder?.state === "recording") {
-        status("#record-status", "先に「録音を停止」を押して、文字起こし結果を確認してください。", true);
-        autoProgress("録音中です。停止して回答を確認してから「OK」を押してください。", true);
+        status("#record-status", "先に「話し終わった」を押して、聞き取った言葉を確かめてください。", true);
+        autoProgress("まだ聞いています。「話し終わった」を押してから「OK」を押してください。", true);
         return;
       }
       try {
@@ -1569,8 +1571,8 @@
       status(
         "#record-status",
         recorder?.state === "recording"
-          ? "録音中です。手入力内容も一緒に回答へ反映されます。"
-          : "手入力後、内容を確認して「OK」を押してください。"
+          ? "聞いています。書いた文字も一緒に答えになります。"
+          : "書けたら「OK」を押してください。"
       );
     });
 
