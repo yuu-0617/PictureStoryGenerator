@@ -1,4 +1,5 @@
 from io import BytesIO
+import logging
 import os
 from pathlib import Path
 from typing import Literal
@@ -85,6 +86,17 @@ product_data_service = ProductDataService(
     audio_root=AUDIO_DIR,
 )
 SESSION_COOKIE = "psg_guardian_session"
+logger = logging.getLogger("ehon")
+
+# AIや読み上げの失敗は、技術的な中身をログにだけ残し、画面にはやさしい言葉で返す
+FRIENDLY_AI_ERROR = "うまくお話を作れませんでした。少し待ってから、もう一度お試しください。"
+FRIENDLY_LISTEN_ERROR = "声をうまく聞き取れませんでした。もう一度話すか、文字で入力してください。"
+FRIENDLY_VOICE_ERROR = "読み上げの声を作れませんでした。少し待ってから、もう一度お試しください。"
+
+
+def _friendly(status_code: int, message: str, exc: Exception) -> HTTPException:
+    logger.warning("%s: %s", type(exc).__name__, exc)
+    return HTTPException(status_code=status_code, detail=message)
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "").lower() in {"1", "true", "yes"}
 
 
@@ -486,7 +498,7 @@ async def _synthesize(text: str, role: str, prefix: str) -> str:
     try:
         await run_in_threadpool(tts_service.generate_audio, text, path, role)
     except (AivisSpeechError, ValueError) as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise _friendly(503, FRIENDLY_VOICE_ERROR, exc) from exc
     return url
 
 
@@ -618,7 +630,7 @@ async def analyze_picture(
             child_age=child_age,
         )
     except MultimodalAIError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
 
     result["audio_url"] = await _synthesize(
         result["question"], "character", "question"
@@ -653,7 +665,7 @@ async def transcribe_child_audio(
             file.content_type or "audio/webm",
         )
     except MultimodalAIError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise _friendly(503, FRIENDLY_LISTEN_ERROR, exc) from exc
     return {"text": text, "ai_mode": "gemini"}
 
 
@@ -684,7 +696,7 @@ async def _create_story(
             today_note=request.today_note,
         )
     except MultimodalAIError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
 
     narrator_url = await _synthesize(story["narration"], "narrator", "narrator")
     character_url = await _synthesize(
@@ -773,7 +785,7 @@ async def continue_story(
             child_avoid=request.child_avoid,
         )
     except MultimodalAIError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
 
     narrator_url = await _synthesize(
         ending["narration"], "narrator", "ending_narrator"

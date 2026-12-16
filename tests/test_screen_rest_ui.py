@@ -11,7 +11,7 @@ def test_screen_rest_controls_are_present_and_user_initiated() -> None:
     assert 'id="rest-overlay"' in page
     assert 'id="rest-play"' in page
     assert 'id="rest-finish"' in page
-    assert "自動再生なし" in page
+    assert "勝手に次が始まらない" in page
     assert "<audio" in page
     assert " autoplay" not in page
     assert 'id="account-gate"' in page
@@ -31,3 +31,20 @@ def test_service_worker_does_not_cache_private_family_media() -> None:
 
     assert 'url.pathname.startsWith("/api/")' in worker
     assert 'url.pathname.startsWith("/static/audio/")' in worker
+
+
+def test_screen_uses_plain_words_for_parents() -> None:
+    page = (
+        Path(__file__).resolve().parents[1] / "static" / "demo.html"
+    ).read_text(encoding="utf-8")
+
+    for jargon in (
+        "MULTIMODAL",
+        "マルチモーダル",
+        "フォールバック",
+        "API未接続",
+        "文字起こし",
+        "FOR GUARDIANS",
+        "Picture Story Generator",
+    ):
+        assert jargon not in page, jargon

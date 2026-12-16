@@ -1,6 +1,6 @@
 {
-  "name": "おやこストーリー",
-  "short_name": "おやこ物語",
+  "name": "えほんのたね",
+  "short_name": "えほんのたね",
   "description": "子どもの絵と声から、1回1冊で終わる親子のAI絵本を作ります。",
   "start_url": "/static/demo.html",
   "scope": "/static/",
