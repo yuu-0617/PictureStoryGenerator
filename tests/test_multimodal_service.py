@@ -68,3 +68,48 @@ def test_bedtime_fallback_ends_with_screen_off_activity(monkeypatch):
 
     assert "おやすみ" in result["title"]
     assert "画面を閉じて" in result["next_question"]
+
+
+def test_child_profile_reaches_story_prompt():
+    client = FakeClient()
+    service = MultimodalAIService(client=client)
+    client.models.outputs.pop(0)  # 絵の解析は使わない
+
+    service.generate_story(
+        "青い電車の絵",
+        "海へ行く",
+        "はる",
+        "day",
+        child_age=3,
+        child_likes="でんしゃ、きょうりゅう",
+        child_avoid="おばけ",
+        today_note="あしたは\nえんそく",
+    )
+
+    prompt = client.models.calls[0]["contents"]
+    assert "3さい" in prompt
+    assert "でんしゃ、きょうりゅう" in prompt
+    assert "出さないもの: おばけ" in prompt
+    # 改行は1行にまとめ、指示文を崩させない
+    assert "あしたは えんそく" in prompt
+
+
+def test_empty_profile_adds_only_name_and_default_age():
+    from app.services.multimodal_service import child_profile_block
+
+    block = child_profile_block(child_name="", child_likes="  ", child_avoid="")
+
+    assert block.splitlines()[0] == "呼び名: きみ"
+    assert "好きなもの" not in block
+    assert "出さないもの" not in block
+    assert "3〜8歳" in block
+
+
+def test_profile_text_is_trimmed():
+    from app.services.multimodal_service import child_profile_block
+
+    block = child_profile_block(child_name="ゆい", child_likes="あ" * 200)
+
+    likes_line = next(l for l in block.splitlines() if l.startswith("好きなもの"))
+    assert "あ" * 60 in likes_line
+    assert "あ" * 61 not in likes_line

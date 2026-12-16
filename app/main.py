@@ -17,7 +17,7 @@ from fastapi import (
     UploadFile,
 )
 from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.staticfiles import StaticFiles
 
@@ -73,7 +73,7 @@ BETA_ENROLLMENT_OPEN = os.getenv(
     "BETA_ENROLLMENT_OPEN", "true"
 ).lower() in {"1", "true", "yes"}
 BETA_TERMS_VERSION = os.getenv(
-    "BETA_TERMS_VERSION", "beta-2026-07-28"
+    "BETA_TERMS_VERSION", "beta-2026-12-16"
 )
 account_service = AccountService(
     database_path=DATA_DIR / "app.db",
@@ -110,6 +110,11 @@ class StoryRequest(BaseModel):
     child_reply: str
     child_name: str = "きみ"
     experience_mode: Literal["day", "bedtime"] = "day"
+    # 「この子のこと」: 保護者が入れる。ブラウザにだけ保存し、サーバーには残さない。
+    child_age: int | None = Field(default=None, ge=2, le=9)
+    child_likes: str = Field(default="", max_length=60)
+    child_avoid: str = Field(default="", max_length=60)
+    today_note: str = Field(default="", max_length=60)
 
 
 class StoryContinuationRequest(BaseModel):
@@ -117,6 +122,8 @@ class StoryContinuationRequest(BaseModel):
     book_id: str
     selected_choice: str
     child_name: str = "きみ"
+    child_age: int | None = Field(default=None, ge=2, le=9)
+    child_avoid: str = Field(default="", max_length=60)
 
 
 class StoryContinuationResponse(BaseModel):
@@ -551,6 +558,7 @@ async def analyze_picture(
     file: UploadFile = File(...),
     child_name: str = Form("きみ"),
     consent_id: str = Form(...),
+    child_age: int | None = Form(None, ge=2, le=9),
     guardian: dict = Depends(current_guardian),
 ):
     try:
@@ -607,6 +615,7 @@ async def analyze_picture(
             image_bytes,
             media_type,
             child_name.strip() or "きみ",
+            child_age=child_age,
         )
     except MultimodalAIError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -669,6 +678,10 @@ async def _create_story(
             request.child_reply,
             request.child_name,
             request.experience_mode,
+            child_age=request.child_age,
+            child_likes=request.child_likes,
+            child_avoid=request.child_avoid,
+            today_note=request.today_note,
         )
     except MultimodalAIError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -756,6 +769,8 @@ async def continue_story(
             story_text=book["story_text"],
             selected_choice=request.selected_choice,
             child_name=request.child_name,
+            child_age=request.child_age,
+            child_avoid=request.child_avoid,
         )
     except MultimodalAIError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc

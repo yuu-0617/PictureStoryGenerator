@@ -299,6 +299,41 @@
     .rest-actions .rest-finish { background: #263e36; }
     .rest-actions .rest-back { color: #b9ad99; background: transparent; border: 1px solid #3b3933; }
     .rest-disclaimer { margin: 22px auto 0; max-width: 420px; color: #6f685e; font-size: .72rem; line-height: 1.6; }
+    /* この子のこと：普段は1行のカードだけ。押したときだけ入力欄を開く */
+    .child-card {
+      display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+      padding: 12px 14px; border: 1px solid #f1d9c8; border-radius: 18px;
+      background: #fff6ee; color: var(--ink); box-shadow: none; cursor: pointer;
+    }
+    .child-card:hover { filter: none; background: #ffefe2; }
+    .child-face {
+      flex: none; display: grid; place-items: center; width: 46px; height: 46px;
+      border-radius: 50%; background: #ffd9bf; font-size: 1.5rem;
+    }
+    .child-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+    .child-text strong { font-size: 1.05rem; }
+    .child-text small { color: var(--muted); font-weight: 700; line-height: 1.5; }
+    .child-text small.empty { color: var(--orange-dark); }
+    .child-edit { flex: none; color: var(--orange-dark); font-size: .85rem; font-weight: 900; }
+    .child-form {
+      margin-top: 10px; padding: 4px 16px 16px; border: 1px solid #f1d9c8;
+      border-radius: 18px; background: #fffaf6;
+    }
+    .child-form label { margin-top: 14px; }
+    .child-form label small { color: var(--muted); font-weight: 700; }
+    .age-chips { display: flex; flex-wrap: wrap; gap: 6px; border: 0; margin: 0; padding: 0; }
+    .age-chips label { margin: 0; }
+    .age-chips input { position: absolute; opacity: 0; pointer-events: none; }
+    .age-chips span {
+      display: inline-block; min-width: 52px; padding: 9px 12px; text-align: center;
+      border: 1px solid var(--line); border-radius: 999px; background: #fff;
+      font-weight: 800; cursor: pointer;
+    }
+    .age-chips input:checked + span { color: #fff; background: var(--orange); border-color: var(--orange); }
+    .age-chips input:focus-visible + span { box-shadow: 0 0 0 3px #ef6c3540; }
+    .child-privacy { margin: 12px 0 0; color: var(--green); font-size: .8rem; font-weight: 700; line-height: 1.6; }
+    .today-note { margin-top: 12px; }
+    .today-note label { margin-top: 0; }
     footer { max-width: 1050px; margin: auto; padding: 0 24px 32px; color: var(--muted); font-size: .82rem; }
     footer a { color: var(--orange-dark); }
     @media (max-width: 700px) {
@@ -430,8 +465,41 @@
           <input id="picture" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
         </div>
         <div>
-          <label for="child-name">お子さまの呼び名</label>
-          <input id="child-name" type="text" value="きみ" maxlength="20">
+          <button id="child-card" class="child-card" type="button" aria-expanded="false" aria-controls="child-form">
+            <span class="child-face" aria-hidden="true">🧸</span>
+            <span class="child-text">
+              <strong id="child-summary-name">この子のこと</strong>
+              <small id="child-summary-detail" class="empty">入れると、その子に合うお話に</small>
+            </span>
+            <span id="child-edit-label" class="child-edit">入れる</span>
+          </button>
+          <div id="child-form" class="child-form" hidden>
+            <label for="child-name">よびな</label>
+            <input id="child-name" type="text" value="きみ" maxlength="20" placeholder="例：はるくん（本名でなくてOK）">
+            <label>なんさい？</label>
+            <fieldset class="age-chips" aria-label="年齢">
+              <label><input type="radio" name="child-age" value=""><span>ひみつ</span></label>
+              <label><input type="radio" name="child-age" value="2"><span>2さい</span></label>
+              <label><input type="radio" name="child-age" value="3"><span>3さい</span></label>
+              <label><input type="radio" name="child-age" value="4"><span>4さい</span></label>
+              <label><input type="radio" name="child-age" value="5"><span>5さい</span></label>
+              <label><input type="radio" name="child-age" value="6"><span>6さい</span></label>
+              <label><input type="radio" name="child-age" value="7"><span>7さい</span></label>
+              <label><input type="radio" name="child-age" value="8"><span>8さい〜</span></label>
+            </fieldset>
+            <label for="child-likes">すきなもの <small>（なくてもOK）</small></label>
+            <input id="child-likes" type="text" maxlength="60" placeholder="例：でんしゃ、きょうりゅう">
+            <label for="child-avoid">お話に出さないでほしいもの <small>（なくてもOK）</small></label>
+            <input id="child-avoid" type="text" maxlength="60" placeholder="例：おばけ、くらいところ">
+            <p class="child-privacy">🔒 この内容は、この端末にだけ保存します。お話を作るときだけAIに送り、サーバーには残しません。</p>
+            <div class="actions">
+              <button id="child-save" type="button">これでOK</button>
+            </div>
+          </div>
+          <div class="today-note">
+            <label for="today-note">きょうのひとこと <small>（なくてもOK）</small></label>
+            <input id="today-note" type="text" maxlength="60" placeholder="例：あしたは えんそく">
+          </div>
           <fieldset class="mode-picker">
             <legend>今日の使い方</legend>
             <label class="mode-option">
@@ -557,7 +625,7 @@
     let betaStatus = {
       enrollment_open: true,
       invite_required: true,
-      terms_version: "beta-2026-07-28"
+      terms_version: "beta-2026-12-16"
     };
     let guardian = null;
     let guardianSettings = null;
@@ -578,6 +646,79 @@
     let cinemaRunId = 0;
     let lastReportedScreenMs = 0;
     let screenReportInFlight = false;
+
+    // 「この子のこと」はブラウザの中だけに保存する（サーバーには送らない・残さない）
+    const CHILD_KEY = "ehon.child.v1";
+    let childProfile = {age: null, likes: "", avoid: ""};
+
+    function loadChildProfile() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(CHILD_KEY) || "null");
+        if (saved && typeof saved === "object") {
+          const age = Number(saved.age);
+          childProfile = {
+            age: Number.isInteger(age) && age >= 2 && age <= 9 ? age : null,
+            likes: String(saved.likes || "").slice(0, 60),
+            avoid: String(saved.avoid || "").slice(0, 60)
+          };
+          if (saved.name) $("#child-name").value = String(saved.name).slice(0, 20);
+        }
+      } catch (_) { /* 壊れていたら空から始める */ }
+      const ageInput = document.querySelector(`input[name="child-age"][value="${childProfile.age ?? ""}"]`);
+      if (ageInput) ageInput.checked = true;
+      $("#child-likes").value = childProfile.likes;
+      $("#child-avoid").value = childProfile.avoid;
+      renderChildCard();
+    }
+
+    function renderChildCard() {
+      const name = $("#child-name").value.trim();
+      const hasName = name && name !== "きみ";
+      const parts = [];
+      if (childProfile.age) parts.push(childProfile.age >= 8 ? "8さい〜" : `${childProfile.age}さい`);
+      if (childProfile.likes) parts.push(`すき：${childProfile.likes}`);
+      const detail = $("#child-summary-detail");
+      $("#child-summary-name").textContent = hasName ? name : "この子のこと";
+      if (hasName || parts.length) {
+        detail.textContent = parts.join("・") || "年齢や好きなものも入れられます";
+        detail.classList.toggle("empty", !parts.length);
+        $("#child-edit-label").textContent = "かえる";
+      } else {
+        detail.textContent = "入れると、その子に合うお話に";
+        detail.classList.add("empty");
+        $("#child-edit-label").textContent = "入れる";
+      }
+    }
+
+    function toggleChildForm(open) {
+      $("#child-form").hidden = !open;
+      $("#child-card").setAttribute("aria-expanded", String(open));
+    }
+
+    function saveChildProfile() {
+      const checked = document.querySelector('input[name="child-age"]:checked');
+      const age = checked && checked.value ? Number(checked.value) : null;
+      childProfile = {
+        age,
+        likes: $("#child-likes").value.trim().slice(0, 60),
+        avoid: $("#child-avoid").value.trim().slice(0, 60)
+      };
+      const name = $("#child-name").value.trim().slice(0, 20) || "きみ";
+      $("#child-name").value = name;
+      try {
+        localStorage.setItem(CHILD_KEY, JSON.stringify({name, ...childProfile}));
+      } catch (_) { /* 保存できなくても今回は使える */ }
+      renderChildCard();
+      toggleChildForm(false);
+    }
+
+    function clearChildProfile() {
+      try { localStorage.removeItem(CHILD_KEY); } catch (_) {}
+      childProfile = {age: null, likes: "", avoid: ""};
+      $("#child-name").value = "きみ";
+      $("#today-note").value = "";
+      loadChildProfile();
+    }
 
     function status(selector, message, isError = false) {
       const element = $(selector);
@@ -916,6 +1057,7 @@
       const form = new FormData();
       form.append("file", file);
       form.append("child_name", $("#child-name").value || "きみ");
+      if (childProfile.age) form.append("child_age", String(childProfile.age));
       form.append("consent_id", consentId);
       analysis = await jsonRequest("/api/v1/analyze-picture", {method: "POST", body: form});
       $("#description").textContent = analysis.image_description;
@@ -944,7 +1086,11 @@
           image_description: analysis.image_description,
           child_reply: reply,
           child_name: $("#child-name").value || "きみ",
-          experience_mode: selectedExperienceMode()
+          experience_mode: selectedExperienceMode(),
+          child_age: childProfile.age,
+          child_likes: childProfile.likes,
+          child_avoid: childProfile.avoid,
+          today_note: $("#today-note").value.trim()
         })
       });
       $("#story-title").textContent = data.title;
@@ -958,6 +1104,7 @@
         ? "Google Geminiマルチモーダルモデルで生成"
         : "発表用フォールバックで生成";
       $("#story-result").classList.add("visible");
+      $("#today-note").value = "";
       currentBookId = data.book_id;
       $("#delete-book").disabled = false;
       status("#story-status", "物語が完成し、保存されました");
@@ -1079,7 +1226,9 @@
             consent_id: consentId,
             book_id: currentBookId,
             selected_choice: choice,
-            child_name: $("#child-name").value || "きみ"
+            child_name: $("#child-name").value || "きみ",
+            child_age: childProfile.age,
+            child_avoid: childProfile.avoid
           })
         });
         latestStory.selected_choice = choice;
@@ -1324,6 +1473,7 @@
           body: JSON.stringify({password})
         });
         clearAccountData();
+        clearChildProfile();
         status("#auth-status", "アカウントと保存データを削除しました");
       } catch (error) {
         status("#settings-status", error.message, true);
@@ -1373,6 +1523,7 @@
         currentBookId = null;
         $("#guardian-consent").checked = false;
         $("#privacy-delete").style.display = "none";
+        clearChildProfile();
         $("#analysis-result").classList.remove("visible");
         $("#reply-panel").classList.remove("visible");
         $("#story-result").classList.remove("visible");
@@ -1510,6 +1661,12 @@
         navigator.serviceWorker.register("/static/sw.js").catch(() => {});
       });
     }
+    $("#child-card").addEventListener("click", () => {
+      toggleChildForm($("#child-form").hidden);
+    });
+    $("#child-save").addEventListener("click", saveChildProfile);
+    $("#child-name").addEventListener("input", renderChildCard);
+    loadChildProfile();
     checkHealth();
     restoreAccount();
   </script>

@@ -40,6 +40,64 @@ class MultimodalAIError(RuntimeError):
     """Raised when Gemini cannot complete a request."""
 
 
+def _clean_note(value: str | None, limit: int = 60) -> str:
+    """保護者の入力を1行・短く整える（改行で指示文を崩されないように）。"""
+    if not value:
+        return ""
+    text = " ".join(str(value).split())
+    return text.replace("「", "").replace("」", "")[:limit]
+
+
+def _age_guide(age: int | None) -> str:
+    if age is None:
+        return "3〜8歳の子どもにわかる言葉で書いてください。"
+    if age <= 3:
+        return (
+            f"{age}さいの子です。1文を短くし、ひらがなだけで、"
+            "同じ言葉や音のくり返しを入れてください。物語は3文にしてください。"
+        )
+    if age <= 5:
+        return (
+            f"{age}さいの子です。ひらがな中心のやさしい言葉で、"
+            "物語は3〜4文にしてください。"
+        )
+    return (
+        f"{age}さいの子です。少しだけ長めの4〜5文にし、"
+        "ちいさな「なぜだろう？」を1つ入れてもかまいません。"
+    )
+
+
+def child_profile_block(
+    *,
+    child_name: str,
+    child_age: int | None = None,
+    child_likes: str = "",
+    child_avoid: str = "",
+    today_note: str = "",
+) -> str:
+    """「この子のこと」を、AIへの指示に変える。空の項目は書かない。"""
+    lines = [f"呼び名: {_clean_note(child_name, 20) or 'きみ'}", _age_guide(child_age)]
+    likes = _clean_note(child_likes)
+    if likes:
+        lines.append(
+            f"好きなもの: {likes}（1つだけ、自然に登場させてください。全部入れなくてよい）"
+        )
+    avoid = _clean_note(child_avoid)
+    if avoid:
+        lines.append(
+            f"出さないもの: {avoid}（題名・物語・セリフ・選択肢のどこにも、"
+            "言葉としても出さないでください）"
+        )
+    note = _clean_note(today_note)
+    if note:
+        lines.append(
+            f"保護者からの今日のひとこと: {note}"
+            "（物語の最後かnext_questionで、そっと触れてください。"
+            "お説教や約束をさせる言い方はしないでください）"
+        )
+    return "\n".join(lines)
+
+
 class MultimodalAIService:
     """Combine a drawing, a child's voice or text, and story generation."""
 
@@ -107,7 +165,12 @@ class MultimodalAIService:
             raise MultimodalAIError(f"Gemini APIの呼び出しに失敗しました: {exc}") from exc
 
     def analyze_picture(
-        self, image_bytes: bytes, media_type: str, child_name: str = "きみ"
+        self,
+        image_bytes: bytes,
+        media_type: str,
+        child_name: str = "きみ",
+        *,
+        child_age: int | None = None,
     ) -> dict[str, Any]:
         if not self.is_live:
             return {
@@ -123,6 +186,7 @@ class MultimodalAIService:
 色、形、配置など実際に見えるものを2文以内で説明し、主な要素を最大5個、
 雰囲気を短くまとめてください。最後に、{child_name}の意図を否定せず、
 絵の続きを自由に想像してもらう質問を1つ作ってください。
+{_age_guide(child_age)}質問は1文で、答えやすくしてください。
 """.strip()
         system = (
             "あなたは3〜8歳の子どもの絵を大切に受け止める日本語の絵本作家です。"
@@ -145,6 +209,11 @@ class MultimodalAIService:
         child_reply: str,
         child_name: str = "きみ",
         experience_mode: str = "day",
+        *,
+        child_age: int | None = None,
+        child_likes: str = "",
+        child_avoid: str = "",
+        today_note: str = "",
     ) -> dict[str, Any]:
         if not self.is_live:
             if experience_mode == "bedtime":
@@ -172,6 +241,13 @@ class MultimodalAIService:
                 "ai_mode": "demo_fallback",
             }
 
+        profile = child_profile_block(
+            child_name=child_name,
+            child_age=child_age,
+            child_likes=child_likes,
+            child_avoid=child_avoid,
+            today_note=today_note,
+        )
         mode_instruction = (
             """
 これは就寝前の読み聞かせです。
@@ -192,7 +268,11 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
 {child_name}の返答:
 {child_reply}
 
-返答のアイデアを物語の中心に置き、3〜4文の短い物語を作ってください。
+この子のこと:
+{profile}
+
+返答のアイデアを物語の中心に置き、短い物語を作ってください。
+「この子のこと」は返答よりも優先しないでください。
 ひらがな中心の題名、地の文、キャラクターの明るいセリフ、
 現実の親子活動につなぐ質問を作ってください。
 日中モード用に、子どもがどちらを選んでも安全で前向きな結末へ進める
@@ -217,6 +297,8 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
         story_text: str,
         selected_choice: str,
         child_name: str = "きみ",
+        child_age: int | None = None,
+        child_avoid: str = "",
     ) -> dict[str, Any]:
         if not self.is_live:
             return {
@@ -238,6 +320,9 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
 
 {child_name}が選んだ行動:
 {selected_choice}
+
+この子のこと:
+{child_profile_block(child_name=child_name, child_age=child_age, child_avoid=child_avoid)}
 
 この選択を物語上の出来事として明確に反映し、2〜3文で気持ちよく完結してください。
 キャラクターの最後の短いセリフと、スマホを置いた後にできる親子活動を1つ作ってください。
@@ -291,4 +376,5 @@ __all__ = [
     "MultimodalAIError",
     "MultimodalAIService",
     "PictureAnalysis",
+    "child_profile_block",
 ]

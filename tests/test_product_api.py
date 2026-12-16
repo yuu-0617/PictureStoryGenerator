@@ -12,9 +12,18 @@ from app.services.product_data_service import ProductDataService
 class FakeMultimodalService:
     model = "test-gemini"
 
+    def __init__(self) -> None:
+        self.last_profile: dict = {}
+
     def analyze_picture(
-        self, image_bytes: bytes, media_type: str, child_name: str
+        self,
+        image_bytes: bytes,
+        media_type: str,
+        child_name: str,
+        *,
+        child_age: int | None = None,
     ) -> dict:
+        self.last_profile = {"analyze_age": child_age}
         assert image_bytes
         assert media_type == "image/png"
         return {
@@ -31,8 +40,10 @@ class FakeMultimodalService:
         child_reply: str,
         child_name: str,
         experience_mode: str = "day",
+        **profile,
     ) -> dict:
         assert experience_mode in {"day", "bedtime"}
+        self.last_profile = profile
         return {
             "title": "雲の旅",
             "narration": f"{child_name}の雲は{child_reply}。",
@@ -49,7 +60,10 @@ class FakeMultimodalService:
         story_text: str,
         selected_choice: str,
         child_name: str,
+        child_age: int | None = None,
+        child_avoid: str = "",
     ) -> dict:
+        self.last_profile = {"age": child_age, "avoid": child_avoid}
         assert title and story_text and child_name
         return {
             "narration": f"{selected_choice}と、物語は笑顔で終わりました。",
@@ -86,7 +100,8 @@ def test_consent_analyze_story_list_and_delete(
 
     monkeypatch.setattr(main, "product_data_service", service)
     monkeypatch.setattr(main, "account_service", account_service)
-    monkeypatch.setattr(main, "multimodal_service", FakeMultimodalService())
+    fake_ai = FakeMultimodalService()
+    monkeypatch.setattr(main, "multimodal_service", fake_ai)
     monkeypatch.setattr(main, "_synthesize", fake_synthesize)
     monkeypatch.setattr(main, "_combine_story_audio", fake_combine)
     monkeypatch.setattr(main, "COOKIE_SECURE", False)
@@ -128,12 +143,25 @@ def test_consent_analyze_story_list_and_delete(
 
     analysis_response = client.post(
         "/api/v1/analyze-picture",
-        data={"child_name": "そら", "consent_id": consent_id},
+        data={"child_name": "そら", "consent_id": consent_id, "child_age": "4"},
         files={"file": ("picture.png", png_bytes(), "image/png")},
     )
     assert analysis_response.status_code == 200
     analysis = analysis_response.json()
     assert analysis["analysis_id"]
+    assert fake_ai.last_profile == {"analyze_age": 4}
+
+    too_old = client.post(
+        "/api/v1/story",
+        json={
+            "consent_id": consent_id,
+            "analysis_id": analysis["analysis_id"],
+            "image_description": analysis["image_description"],
+            "child_reply": "星へ行く",
+            "child_age": 12,
+        },
+    )
+    assert too_old.status_code == 422
 
     story_response = client.post(
         "/api/v1/story",
@@ -144,9 +172,23 @@ def test_consent_analyze_story_list_and_delete(
             "child_reply": "星へ行く",
             "child_name": "そら",
             "experience_mode": "day",
+            "child_age": 4,
+            "child_likes": "きょうりゅう",
+            "child_avoid": "おばけ",
+            "today_note": "あしたはえんそく",
         },
     )
     assert story_response.status_code == 200
+    assert fake_ai.last_profile == {
+        "child_age": 4,
+        "child_likes": "きょうりゅう",
+        "child_avoid": "おばけ",
+        "today_note": "あしたはえんそく",
+    }
+    # 「この子のこと」はAIに渡すだけで、サーバーのデータベースには残さない
+    db_bytes = (tmp_path / "app.db").read_bytes()
+    for secret in ("きょうりゅう", "おばけ", "あしたはえんそく"):
+        assert secret.encode() not in db_bytes
     book_id = story_response.json()["book_id"]
     assert story_response.json()["experience_mode"] == "day"
     assert story_response.json()["audio_url_full"] == "/static/audio/full.wav"
@@ -159,9 +201,12 @@ def test_consent_analyze_story_list_and_delete(
             "book_id": book_id,
             "selected_choice": "星へ進む",
             "child_name": "そら",
+            "child_age": 4,
+            "child_avoid": "おばけ",
         },
     )
     assert ending_response.status_code == 200
+    assert fake_ai.last_profile == {"age": 4, "avoid": "おばけ"}
     assert ending_response.json()["selected_choice"] == "星へ進む"
     assert "星へ進む" in ending_response.json()["ending_text"]
 

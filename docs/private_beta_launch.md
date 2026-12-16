@@ -33,7 +33,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start_public_beta.ps1
 ```env
 BETA_INVITE_REQUIRED=true
 BETA_ENROLLMENT_OPEN=true
-BETA_TERMS_VERSION=beta-2026-07-28
+BETA_TERMS_VERSION=beta-2026-12-16
 COOKIE_SECURE=true
 ```
 

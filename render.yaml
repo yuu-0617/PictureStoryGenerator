@@ -32,7 +32,7 @@ services:
       - key: BETA_ENROLLMENT_OPEN
         value: "true"
       - key: BETA_TERMS_VERSION
-        value: beta-2026-07-28
+        value: beta-2026-12-16
       - key: COOKIE_SECURE
         value: "true"
     disk:
