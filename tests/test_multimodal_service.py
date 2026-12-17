@@ -113,3 +113,11 @@ def test_profile_text_is_trimmed():
     likes_line = next(l for l in block.splitlines() if l.startswith("好きなもの"))
     assert "あ" * 60 in likes_line
     assert "あ" * 61 not in likes_line
+
+
+def test_character_line_outer_quotes_are_removed():
+    from app.services.multimodal_service import _strip_outer_quotes
+
+    assert _strip_outer_quotes("「いっしょに あそぼう！」") == "いっしょに あそぼう！"
+    assert _strip_outer_quotes("『やあ』") == "やあ"
+    assert _strip_outer_quotes("ねえ「ほし」だよ") == "ねえ「ほし」だよ"

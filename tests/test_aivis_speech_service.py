@@ -136,6 +136,6 @@ def test_gemini_tts_writes_pcm_as_wav(tmp_path: Path):
         assert audio.getframerate() == 24000
         assert audio.getnframes() == 240
     call = interactions.calls[0]
-    assert call["model"] == "gemini-3.1-flash-tts-preview"
+    assert call["model"] == "gemini-3.8-flash-tts"
     assert call["generation_config"]["speech_config"][0]["voice"] == "Sulafat"
     assert "BEGIN TRANSCRIPT" in call["input"]

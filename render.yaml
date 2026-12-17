@@ -16,7 +16,7 @@ services:
       - key: TTS_PROVIDER
         value: gemini
       - key: GEMINI_TTS_MODEL
-        value: gemini-3.1-flash-tts-preview
+        value: gemini-3.8-flash-tts
       - key: GEMINI_TTS_NARRATOR_VOICE
         value: Sulafat
       - key: GEMINI_TTS_CHARACTER_VOICE

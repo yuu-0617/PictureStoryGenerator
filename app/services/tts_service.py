@@ -315,7 +315,7 @@ class GeminiTTSService:
 
     def __init__(self, client: Any | None = None) -> None:
         self.model = os.getenv(
-            "GEMINI_TTS_MODEL", "gemini-3.1-flash-tts-preview"
+            "GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"
         )
         self.sample_rate = int(os.getenv("GEMINI_TTS_SAMPLE_RATE", "24000"))
         narrator_voice = os.getenv("GEMINI_TTS_NARRATOR_VOICE", "Sulafat")
@@ -329,8 +329,14 @@ class GeminiTTSService:
         self.api_key_configured = bool(os.getenv("GEMINI_API_KEY"))
         if self.client is None and self.api_key_configured:
             from google import genai
+            from google.genai import types
 
-            self.client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+            # 声の指定（speech_config）は v1beta でしか受け付けない。
+            # SDK の既定が v1 になったため、明示する（2026-12 に確認）。
+            self.client = genai.Client(
+                api_key=os.environ["GEMINI_API_KEY"],
+                http_options=types.HttpOptions(api_version="v1beta"),
+            )
 
     def health(self) -> dict[str, Any]:
         if self.client is None:
