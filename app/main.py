@@ -503,6 +503,11 @@ async def _synthesize(text: str, role: str, prefix: str) -> str:
     return url
 
 
+# 声と声のあいだに入れる無音（秒）。語り手→キャラクターの切り替えが続けて聞こえると、
+# 子どもが誰が話しているかを追えない（ユーザーが実際の声で確認、2026-12-17）。
+VOICE_GAP_SECONDS = 1.0
+
+
 def _combine_wav_files(source_urls: list[str], output_path: Path) -> None:
     expected_format: tuple[int, int, int, str] | None = None
     chunks: list[bytes] = []
@@ -524,9 +529,13 @@ def _combine_wav_files(source_urls: list[str], output_path: Path) -> None:
             chunks.append(audio.readframes(audio.getnframes()))
     if params is None:
         raise ValueError("結合する音声がありません")
+    channels, sample_width, frame_rate, _ = expected_format
+    silence = b"\x00" * int(frame_rate * VOICE_GAP_SECONDS) * channels * sample_width
     with wave.open(str(output_path), "wb") as output:
         output.setparams(params)
-        for chunk in chunks:
+        for index, chunk in enumerate(chunks):
+            if index:
+                output.writeframes(silence)
             output.writeframes(chunk)
 
 
@@ -540,10 +549,7 @@ async def _combine_story_audio(*audio_urls: str) -> str:
         )
     except (OSError, ValueError, wave.Error) as exc:
         path.unlink(missing_ok=True)
-        raise HTTPException(
-            status_code=503,
-            detail=f"読み聞かせ音声を結合できませんでした: {exc}",
-        ) from exc
+        raise _friendly(503, FRIENDLY_VOICE_ERROR, exc) from exc
     return url
 
 

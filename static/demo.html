@@ -1180,6 +1180,8 @@
       }
     }
 
+    const VOICE_GAP_MS = 1000; // 語り手とキャラクターの声のあいだ（サーバーの無音と同じ1秒）
+
     function playCinematicSequence() {
       stopBookAudio();
       const runId = cinemaRunId;
@@ -1196,7 +1198,11 @@
           document.querySelector(".book").classList.remove("playing-scene");
           showBookPage(3);
         };
-        character.play().catch(stopBookAudio);
+        // ページが替わってから、ひと呼吸おいて次の声を始める
+        setTimeout(() => {
+          if (runId !== cinemaRunId) return;
+          character.play().catch(stopBookAudio);
+        }, VOICE_GAP_MS);
       };
       narrator.play().catch(stopBookAudio);
     }
@@ -1206,11 +1212,15 @@
       const narrator = $("#ending-narrator-audio");
       const character = $("#ending-character-audio");
       document.querySelector(".book").classList.add("playing-scene");
+      const runId = cinemaRunId;
       narrator.onended = () => {
         character.onended = () => {
           document.querySelector(".book").classList.remove("playing-scene");
         };
-        character.play().catch(stopBookAudio);
+        setTimeout(() => {
+          if (runId !== cinemaRunId) return;
+          character.play().catch(stopBookAudio);
+        }, VOICE_GAP_MS);
       };
       narrator.play().catch(stopBookAudio);
     }
