@@ -1,3 +1,4 @@
+from io import BytesIO
 import base64
 from pathlib import Path
 from types import SimpleNamespace
@@ -138,4 +139,52 @@ def test_gemini_tts_writes_pcm_as_wav(tmp_path: Path):
     call = interactions.calls[0]
     assert call["model"] == "gemini-3.8-flash-tts"
     assert call["generation_config"]["speech_config"][0]["voice"] == "Sulafat"
-    assert "BEGIN TRANSCRIPT" in call["input"]
+    # 指示文は混ぜず、読む言葉だけを渡す
+    assert call["input"] == "やさしく読んでね。"
+
+
+def _wav_bytes(frames: int, rate: int = 24000) -> bytes:
+    buffer = BytesIO()
+    with wave.open(buffer, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(b"\x01\x00" * frames)
+    return buffer.getvalue()
+
+
+def test_gemini_tts_accepts_complete_wav_without_double_header(tmp_path: Path):
+    wav = _wav_bytes(2400, rate=24000)
+    client = SimpleNamespace(interactions=SimpleNamespace(
+        create=lambda **kw: SimpleNamespace(output_audio=SimpleNamespace(
+            data=base64.b64encode(wav).decode("ascii"), mime_type="audio/wav"))))
+    service = GeminiTTSService(client=client)
+    destination = tmp_path / "wav.wav"
+
+    service.generate_audio("こんにちは。", destination, "character")
+
+    with wave.open(str(destination), "rb") as audio:
+        assert audio.getnframes() == 2400  # 見出し44バイトが音に混ざらない
+        assert audio.readframes(1) == b"\x01\x00"
+
+
+def test_gemini_tts_retries_when_audio_is_suspiciously_long(tmp_path: Path):
+    calls = []
+    too_long = _wav_bytes(24000 * 30)  # 30秒（指示文まで読んだ想定）
+    normal = _wav_bytes(24000 * 2)
+
+    def create(**kw):
+        calls.append(kw)
+        data = too_long if len(calls) == 1 else normal
+        return SimpleNamespace(output_audio=SimpleNamespace(
+            data=base64.b64encode(data).decode("ascii")))
+
+    service = GeminiTTSService(client=SimpleNamespace(
+        interactions=SimpleNamespace(create=create)))
+    destination = tmp_path / "retry.wav"
+
+    service.generate_audio("やあ、こんにちは。", destination, "character")
+
+    assert len(calls) == 2
+    with wave.open(str(destination), "rb") as audio:
+        assert audio.getnframes() == 24000 * 2

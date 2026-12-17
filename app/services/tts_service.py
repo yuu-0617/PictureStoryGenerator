@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import os
 import re
 from pathlib import Path
@@ -359,17 +360,29 @@ class GeminiTTSService:
             ],
         }
 
-    @staticmethod
-    def _direction(role: str) -> str:
-        if role == "character":
-            return (
-                "Speak as a friendly picture-book character. Be lively and "
-                "emotionally expressive, but never shout. Use natural Japanese."
-            )
-        return (
-            "Read as a warm, calm Japanese picture-book narrator. Use gentle "
-            "prosody, unhurried pacing, and clear pauses for a young child."
-        )
+    # 声の長さの上限（秒）＝ 文字数 × 0.3 ＋ 3。
+    # これより長いときは、読む言葉以外（指示文など）を声にしている疑いがあるので作り直す。
+    SECONDS_PER_CHAR_LIMIT = 0.3
+    SECONDS_MARGIN = 3.0
+
+    def _decode_audio(self, audio_content: Any) -> tuple[bytes, int]:
+        """AIが返した音声を (PCMの中身, サンプルレート) にする。
+
+        gemini-3.8 系は完成した WAV（先頭が RIFF）を返し、3.1 系は PCM だけを返す。
+        WAV をそのまま PCM として包み直すと、見出しが雑音になり長さもずれる。
+        """
+        encoded = audio_content.data
+        raw = base64.b64decode(encoded) if isinstance(encoded, str) else bytes(encoded)
+        if raw[:4] == b"RIFF":
+            with wave.open(io.BytesIO(raw), "rb") as source:
+                if source.getnchannels() != 1 or source.getsampwidth() != 2:
+                    raise ValueError("Gemini TTS returned unexpected WAV format")
+                return source.readframes(source.getnframes()), source.getframerate()
+        rate = getattr(audio_content, "sample_rate", None)
+        if not rate:
+            match = re.search(r"rate=(\d+)", str(getattr(audio_content, "mime_type", "")))
+            rate = int(match.group(1)) if match else self.sample_rate
+        return raw, int(rate)
 
     def generate_audio(
         self,
@@ -386,40 +399,37 @@ class GeminiTTSService:
             )
         selected_role = role if role in self.role_voices else "default"
         voice, _ = self.role_voices[selected_role]
-        prompt = (
-            "Synthesize speech. Do not read these instructions aloud.\n"
-            f"Director's note: {self._direction(selected_role)}\n"
-            "BEGIN TRANSCRIPT\n"
-            f"{normalized_text}\n"
-            "END TRANSCRIPT"
+        # 読む言葉だけを渡す。指示文を混ぜると、新しいモデルは指示まで読み上げる
+        # （2026-12-17 に確認）。雰囲気は声の種類で出す。
+        max_seconds = (
+            len(normalized_text) * self.SECONDS_PER_CHAR_LIMIT + self.SECONDS_MARGIN
         )
 
         last_error: Exception | None = None
-        for _ in range(2):
+        for _ in range(3):
             try:
                 response = self.client.interactions.create(
                     model=self.model,
-                    input=prompt,
+                    input=normalized_text,
                     response_format={"type": "audio"},
                     generation_config={
                         "speech_config": [{"voice": voice}]
                     },
                 )
-                audio_content = response.output_audio
-                encoded = audio_content.data
-                pcm = (
-                    base64.b64decode(encoded)
-                    if isinstance(encoded, str)
-                    else bytes(encoded)
-                )
+                pcm, rate = self._decode_audio(response.output_audio)
                 if len(pcm) < 2:
                     raise ValueError("Gemini TTS returned empty audio")
+                seconds = len(pcm) / 2 / rate
+                if seconds > max_seconds:
+                    raise ValueError(
+                        f"Gemini TTS audio too long ({seconds:.1f}s > {max_seconds:.1f}s)"
+                    )
                 destination = Path(output_path)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 with wave.open(str(destination), "wb") as output:
                     output.setnchannels(1)
                     output.setsampwidth(2)
-                    output.setframerate(self.sample_rate)
+                    output.setframerate(rate)
                     output.writeframes(pcm)
                 return str(destination)
             except Exception as exc:  # SDK error types vary by release.
