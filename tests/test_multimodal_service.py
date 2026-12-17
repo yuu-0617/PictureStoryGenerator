@@ -121,3 +121,69 @@ def test_character_line_outer_quotes_are_removed():
     assert _strip_outer_quotes("「いっしょに あそぼう！」") == "いっしょに あそぼう！"
     assert _strip_outer_quotes("『やあ』") == "やあ"
     assert _strip_outer_quotes("ねえ「ほし」だよ") == "ねえ「ほし」だよ"
+
+
+class _OneShot:
+    def __init__(self, payload):
+        import json as _json
+        self.calls = []
+        self._text = _json.dumps(payload, ensure_ascii=False)
+        self.models = self
+
+    def generate_content(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(text=self._text)
+
+
+def test_chat_turn_uses_fast_model_and_keeps_asking():
+    client = _OneShot({"reaction": "「いいね！」", "next_question": "あか と あお、どっち？", "done": False})
+    service = MultimodalAIService(client=client)
+
+    turn = service.chat_turn(
+        image_description="ねこと ふうせん",
+        history=[{"ai": "なにしてるの？", "child": "おさんぽ"}],
+        child_name="はる", child_age=3, child_avoid="おばけ",
+    )
+
+    call = client.calls[0]
+    assert call["model"] == service.chat_model
+    assert "おさんぽ" in call["contents"]
+    assert "出さないもの: おばけ" in call["contents"]
+    assert "個人のこと" in call["config"].system_instruction
+    assert turn["reaction"] == "いいね！"
+    assert turn["done"] is False
+
+
+def test_chat_turn_always_ends_on_last_turn():
+    client = _OneShot({"reaction": "すてき！", "next_question": "まだ聞く？", "done": False})
+    service = MultimodalAIService(client=client)
+
+    turn = service.chat_turn(
+        image_description="ねこ",
+        history=[{"ai": "q", "child": "a"}] * 3,
+        max_turns=3,
+    )
+
+    assert turn["done"] is True
+    assert turn["next_question"] == ""
+    assert "最後" in client.calls[0]["contents"]
+
+
+def test_silent_child_is_marked_for_gentle_help():
+    client = _OneShot({"reaction": "うんうん", "next_question": "ねこかな？", "done": False})
+    service = MultimodalAIService(client=client)
+
+    service.chat_turn(image_description="ねこ", history=[{"ai": "これなあに？", "child": ""}])
+
+    assert "（だまっている）" in client.calls[0]["contents"]
+
+
+def test_story_prompt_includes_conversation():
+    client = _OneShot({"title": "t", "narration": "n", "character_line": "c",
+                       "next_question": "q", "choices": ["a", "b"]})
+    service = MultimodalAIService(client=client)
+
+    service.generate_story("ねこ", "あお", "はる", "day",
+                           conversation=[{"ai": "どこいく？", "child": "うみ"}])
+
+    assert "子ども: うみ" in client.calls[0]["contents"]

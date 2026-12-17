@@ -48,3 +48,15 @@ def test_screen_uses_plain_words_for_parents() -> None:
         "Picture Story Generator",
     ):
         assert jargon not in page, jargon
+
+
+def test_talk_screen_for_little_kids():
+    html = (Path(__file__).resolve().parents[1] / "static" / "demo.html").read_text(encoding="utf-8")
+    # 子どもが見るおしゃべり画面: キャラクターの3つの様子と、待ち時間のあいづち
+    assert 'id="talk-overlay"' in html
+    for state in ('"talking"', '"thinking"', '"listening"'):
+        assert f"setTane({state})" in html
+    assert "/api/v1/chat/turn" in html
+    voice_dir = Path(__file__).resolve().parents[1] / "static" / "voice"
+    for key in ("ack-1", "ack-2", "ack-3", "ack-4", "look", "make", "again"):
+        assert (voice_dir / f"{key}.wav").stat().st_size > 1000

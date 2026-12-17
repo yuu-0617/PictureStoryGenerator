@@ -30,6 +30,12 @@ class GeneratedStory(BaseModel):
     )
 
 
+class ChatTurn(BaseModel):
+    reaction: str = Field(description="子どもの答えを受け止める、よろこびの短いひとこと")
+    next_question: str = Field(description="次の短い質問。終わるときは空文字")
+    done: bool = Field(description="会話を終えてお話を作るときは true")
+
+
 class GeneratedEnding(BaseModel):
     narration: str = Field(description="選択を反映した2〜3文の結末")
     character_line: str = Field(description="キャラクターの最後の短いセリフ")
@@ -114,6 +120,10 @@ class MultimodalAIService:
         self.transcription_model = os.getenv(
             "GEMINI_TRANSCRIBE_MODEL", self.model
         )
+        # 会話の受け答えは速さが命（3.6は短い返事でも約10秒考える。lite は約1秒）
+        self.chat_model = os.getenv("GEMINI_CHAT_MODEL", "gemini-3.1-flash-lite")
+        # 3.6 の「考える時間」。minimal でお話が 6.6秒→2.5秒、出来はほぼ同じ（2026-12-17 計測）
+        self.thinking_level = os.getenv("GEMINI_THINKING_LEVEL", "minimal")
         self.api_key_configured = bool(os.getenv("GEMINI_API_KEY"))
         self.client = client
         if self.client is None and self.api_key_configured:
@@ -150,20 +160,28 @@ class MultimodalAIService:
                 f"Geminiの応答を解釈できませんでした: {cleaned[:160]}"
             ) from exc
 
+    def _thinking(self, model: str) -> dict[str, Any]:
+        if not self.thinking_level or "lite" in model:
+            return {}
+        return {"thinking_config": types.ThinkingConfig(thinking_level=self.thinking_level)}
+
     def _generate_json(
         self,
         contents: list[Any] | str,
         system_instruction: str,
         schema: type[BaseModel],
+        model: str | None = None,
     ) -> dict[str, Any]:
+        use_model = model or self.model
         try:
             response = self.client.models.generate_content(
-                model=self.model,
+                model=use_model,
                 contents=contents,
                 config=types.GenerateContentConfig(
                     system_instruction=system_instruction,
                     response_mime_type="application/json",
                     response_schema=schema,
+                    **self._thinking(use_model),
                 ),
             )
             return self._parse_model(response.text, schema)
@@ -194,7 +212,9 @@ class MultimodalAIService:
 色、形、配置など実際に見えるものを2文以内で説明し、主な要素を最大5個、
 雰囲気を短くまとめてください。最後に、{child_name}の意図を否定せず、
 絵の続きを自由に想像してもらう質問を1つ作ってください。
-{_age_guide(child_age)}質問は1文で、答えやすくしてください。
+{_age_guide(child_age)}質問は1文・30文字以内で、子どもが自分で読めるよう
+ひらがなとカタカナだけで書き（漢字は使わない）、言葉の区切りに空白を入れてください。
+例:「ねこさん、ふうせん もって どこへ いくのかな？」
 """.strip()
         system = (
             "あなたは3〜8歳の子どもの絵を大切に受け止める日本語の絵本作家です。"
@@ -222,6 +242,7 @@ class MultimodalAIService:
         child_likes: str = "",
         child_avoid: str = "",
         today_note: str = "",
+        conversation: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
         if not self.is_live:
             if experience_mode == "bedtime":
@@ -256,6 +277,16 @@ class MultimodalAIService:
             child_avoid=child_avoid,
             today_note=today_note,
         )
+        conversation_block = ""
+        if conversation:
+            lines = "\n".join(
+                f"AI: {_clean_note(t.get('ai'), 120)} / 子ども: {_clean_note(t.get('child'), 120)}"
+                for t in conversation[:4]
+            )
+            conversation_block = (
+                "\n絵を見ながらした会話（子どもの答えを、できるだけ全部お話に生かしてください）:\n"
+                + lines
+            )
         mode_instruction = (
             """
 これは就寝前の読み聞かせです。
@@ -275,6 +306,7 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
 
 {child_name}の返答:
 {child_reply}
+{conversation_block}
 
 この子のこと:
 {profile}
@@ -297,6 +329,81 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
         result = self._generate_json(prompt, system, GeneratedStory)
         result["ai_mode"] = "gemini"
         result["character_line"] = _strip_outer_quotes(result["character_line"])
+        return result
+
+    def chat_turn(
+        self,
+        *,
+        image_description: str,
+        history: list[dict[str, str]],
+        child_name: str = "きみ",
+        child_age: int | None = None,
+        child_likes: str = "",
+        child_avoid: str = "",
+        max_turns: int = 3,
+    ) -> dict[str, Any]:
+        """子どもの答えを受け止め、次の質問をする（最後はお話へつなぐ）。
+
+        history は [{"ai": 質問, "child": 答え}, ...]。最後の要素が今の答え。
+        """
+        answered = len(history)
+        last_turn = answered >= max_turns
+        name = _clean_note(child_name, 20) or "きみ"
+        if not self.is_live:
+            if last_turn:
+                return {"reaction": "すてきな おはなしが できそう！", "next_question": "", "done": True, "ai_mode": "demo_fallback"}
+            return {"reaction": "うんうん、いいね！", "next_question": f"{name}は、なに いろが すき？", "done": False, "ai_mode": "demo_fallback"}
+
+        talk = "\n".join(
+            f"AI: {_clean_note(t.get('ai'), 120)}\n子ども: {_clean_note(t.get('child'), 120) or '（だまっている）'}"
+            for t in history
+        )
+        profile = child_profile_block(
+            child_name=name, child_age=child_age,
+            child_likes=child_likes, child_avoid=child_avoid,
+        )
+        if last_turn:
+            goal = (
+                "これが最後です。reaction で答えをよろこび、"
+                "「じゃあ えほんに するね」のように、お話づくりへつなぐ一言で終えてください。"
+                "next_question は空文字、done は true にしてください。"
+            )
+        else:
+            goal = (
+                "reaction で答えを短くよろこび（答えの言葉を少しくり返す）、"
+                "next_question で絵やお話をふくらませる質問を1つしてください。"
+                "小さい子が答えやすいよう、「あか と あお、どっちが すき？」のような"
+                "2つから選べる質問や、「なんて いってると おもう？」のような短い質問にします。"
+                "done は false にしてください。"
+            )
+        prompt = f"""
+絵の観察結果:
+{_clean_note(image_description, 300)}
+
+この子のこと:
+{profile}
+
+これまでの会話:
+{talk}
+
+{goal}
+子どもの答えがよく分からないときや、だまっているときは、責めずに
+「じゃあ ○○かな？」と、ひとつ案を出して助けてください。
+reaction と next_question は、それぞれ25文字以内。子どもが自分で読めるよう、ひらがなとカタカナだけで書き（漢字は使わない）、言葉の区切りに空白を入れてください。
+""".strip()
+        system = (
+            "あなたは小さな子どもと絵を見ながらおしゃべりする、やさしい絵本のキャラクターです。"
+            "名前・住所・園や学校・家族の情報など、個人のことは絶対に聞かないでください。"
+            "怖い話、暴力、危険なこと、買い物やアプリの誘導はしないでください。"
+            "子どもが何を言っても否定せず、たのしい方向へつなげてください。"
+        )
+        result = self._generate_json(prompt, system, ChatTurn, model=self.chat_model)
+        result["reaction"] = _strip_outer_quotes(result["reaction"])
+        result["next_question"] = "" if last_turn else _strip_outer_quotes(result["next_question"])
+        result["done"] = bool(last_turn or result.get("done"))
+        if not result["done"] and not result["next_question"]:
+            result["done"] = True
+        result["ai_mode"] = "gemini"
         return result
 
     def continue_story(
@@ -360,6 +467,7 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
         try:
             response = self.client.models.generate_content(
                 model=self.transcription_model,
+                config=types.GenerateContentConfig(**self._thinking(self.transcription_model)),
                 contents=[
                     types.Part.from_bytes(data=audio_bytes, mime_type=media_type),
                     (
@@ -385,6 +493,7 @@ __all__ = [
     "GeneratedEnding",
     "MultimodalAIError",
     "MultimodalAIService",
+    "ChatTurn",
     "PictureAnalysis",
     "child_profile_block",
 ]

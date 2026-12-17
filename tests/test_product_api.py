@@ -53,6 +53,10 @@ class FakeMultimodalService:
             "ai_mode": "gemini",
         }
 
+    def chat_turn(self, **kwargs) -> dict:
+        self.last_chat = kwargs
+        return {"reaction": "いいね！", "next_question": "なにいろ？", "done": False, "ai_mode": "gemini"}
+
     def continue_story(
         self,
         *,
@@ -151,6 +155,35 @@ def test_consent_analyze_story_list_and_delete(
     assert analysis["analysis_id"]
     assert fake_ai.last_profile == {"analyze_age": 4}
 
+    chat = client.post(
+        "/api/v1/chat/turn",
+        json={
+            "consent_id": consent_id,
+            "analysis_id": analysis["analysis_id"],
+            "image_description": analysis["image_description"],
+            "history": [{"ai": "雲はどこへ行くの？", "child": "ほし"}],
+            "child_name": "そら",
+            "child_age": 4,
+            "child_avoid": "おばけ",
+        },
+    )
+    assert chat.status_code == 200
+    assert chat.json()["done"] is False
+    assert "audio_url" not in chat.json()  # 声は別に頼む
+    assert fake_ai.last_chat["max_turns"] == 3
+    assert fake_ai.last_chat["child_avoid"] == "おばけ"
+
+    too_many = client.post(
+        "/api/v1/chat/turn",
+        json={
+            "consent_id": consent_id,
+            "analysis_id": analysis["analysis_id"],
+            "image_description": "x",
+            "history": [{"ai": "a", "child": "b"}] * 4,
+        },
+    )
+    assert too_many.status_code == 422  # 3往復まで
+
     too_old = client.post(
         "/api/v1/story",
         json={
@@ -176,6 +209,10 @@ def test_consent_analyze_story_list_and_delete(
             "child_likes": "きょうりゅう",
             "child_avoid": "おばけ",
             "today_note": "あしたはえんそく",
+            "conversation": [
+                {"ai": "どこへ いくの？", "child": "ほし"},
+                {"ai": "あか と あお、どっち？", "child": "あお"},
+            ],
         },
     )
     assert story_response.status_code == 200
@@ -184,6 +221,10 @@ def test_consent_analyze_story_list_and_delete(
         "child_likes": "きょうりゅう",
         "child_avoid": "おばけ",
         "today_note": "あしたはえんそく",
+        "conversation": [
+            {"ai": "どこへ いくの？", "child": "ほし"},
+            {"ai": "あか と あお、どっち？", "child": "あお"},
+        ],
     }
     # 「この子のこと」はAIに渡すだけで、サーバーのデータベースには残さない
     db_bytes = (tmp_path / "app.db").read_bytes()
