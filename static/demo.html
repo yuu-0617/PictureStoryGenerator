@@ -359,6 +359,70 @@
       .book-heading { font-size: clamp(1.25rem, 5vh, 2rem); bottom: 10px; }
       .book-copy { padding-top: 10px; font-size: .9rem; line-height: 1.5; }
     }
+
+    /* ===== おしゃべり画面（子どもが見る） ===== */
+    .talk-overlay {
+      position: fixed; inset: 0; z-index: 60; display: none; flex-direction: column;
+      align-items: center; padding: max(14px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom));
+      background: radial-gradient(circle at 50% 30%, #fff6dc 0, #ffe9c8 45%, #ffd9b8 100%);
+      font-family: "Hiragino Maru Gothic ProN", "Hiragino Maru Gothic Pro", "Yu Gothic UI", sans-serif;
+      color: #4a3428; overflow: hidden;
+    }
+    .talk-overlay.visible { display: flex; }
+    .talk-top { width: 100%; max-width: 560px; display: flex; justify-content: space-between; align-items: center; }
+    .talk-thumb { width: 64px; height: 64px; border-radius: 16px; object-fit: cover; border: 4px solid #fff; box-shadow: 0 6px 16px #a0643a33; transform: rotate(-4deg); background: #fff; }
+    .talk-close { width: 48px; height: 48px; padding: 0; border-radius: 50%; background: #ffffffcc; color: #8a6a55; box-shadow: none; font-size: 1.4rem; }
+    .talk-stage { flex: 1; width: 100%; max-width: 560px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 0; }
+    .tane { position: relative; width: min(46vw, 190px); aspect-ratio: 1; }
+    .tane svg { width: 100%; height: 100%; overflow: visible; }
+    .tane .ring { position: absolute; inset: 8%; border-radius: 50%; border: 5px solid #6cc38a; opacity: 0; }
+    .tane[data-state="listening"] .ring { animation: ring 1.6s ease-out infinite; }
+    .tane[data-state="listening"] .ring.r2 { animation-delay: .8s; }
+    @keyframes ring { from { transform: scale(.9); opacity: .7; } to { transform: scale(1.45); opacity: 0; } }
+    .tane .body { transform-origin: 100px 190px; }
+    .tane[data-state="thinking"] .body { animation: sway 1.4s ease-in-out infinite; }
+    @keyframes sway { 0%,100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+    .tane .mouth { transform-origin: 100px 138px; transform: scaleY(.35); }
+    .tane[data-state="talking"] .mouth { animation: talkmouth .22s ease-in-out infinite alternate; }
+    @keyframes talkmouth { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
+    .tane .leaf { transform-origin: 100px 62px; }
+    .tane[data-state="talking"] .leaf, .tane[data-state="listening"] .leaf { animation: leaf 1s ease-in-out infinite; }
+    @keyframes leaf { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+    .tane .eyes { animation: blink 4.5s infinite; transform-origin: 100px 112px; }
+    @keyframes blink { 0%,94%,100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+    .think-dots { display: flex; gap: 10px; height: 18px; visibility: hidden; }
+    .tane[data-state="thinking"] + .think-dots { visibility: visible; }
+    .think-dots i { width: 14px; height: 14px; border-radius: 50%; background: #e8a35f; animation: dot 1s infinite; }
+    .think-dots i:nth-child(2) { animation-delay: .15s; } .think-dots i:nth-child(3) { animation-delay: .3s; }
+    @keyframes dot { 0%,60%,100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-10px); opacity: 1; } }
+    .talk-bubble {
+      position: relative; width: 100%; padding: 18px 20px; border-radius: 26px; background: #fff;
+      box-shadow: 0 10px 24px #a0643a22; font-size: clamp(1.25rem, 5.6vw, 1.6rem); line-height: 1.6;
+      text-align: center; min-height: 3.4em; display: grid; place-items: center; word-break: keep-all; overflow-wrap: anywhere;
+    }
+    .talk-bubble::before { content: ""; position: absolute; top: -14px; left: 50%; margin-left: -14px; border: 14px solid transparent; border-top: 0; border-bottom-color: #fff; }
+    .child-bubble {
+      align-self: flex-end; max-width: 80%; padding: 10px 16px; border-radius: 20px 20px 6px 20px;
+      background: #d8f1df; color: #2c5a3c; font-size: 1.15rem; line-height: 1.5;
+    }
+    .child-bubble:empty { display: none; }
+    .talk-bottom { width: 100%; max-width: 560px; display: grid; gap: 10px; justify-items: center; }
+    .talk-listen {
+      display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 64px;
+      border-radius: 999px; font-size: 1.25rem; font-weight: 800; color: #fff; background: #6cc38a;
+      box-shadow: 0 8px 18px #6cc38a55; visibility: hidden;
+    }
+    .talk-listen.on { visibility: visible; animation: pulse 1.2s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+    .talk-parent { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .talk-parent button { padding: 9px 14px; font-size: .85rem; color: #7a5a46; background: #ffffffb0; box-shadow: none; border: 1px solid #f0cfb3; }
+    .talk-type { display: none; width: 100%; gap: 8px; }
+    .talk-type.on { display: flex; }
+    .talk-type input { flex: 1; font-size: 16px; }
+    .talk-type button { flex: none; padding: 12px 18px; background: #6cc38a; box-shadow: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .talk-overlay *, .talk-overlay *::before { animation: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -573,6 +637,54 @@
       </details>
     </section>
   </main>
+
+  <section id="talk-overlay" class="talk-overlay" aria-label="えほんのたねと おしゃべり" aria-hidden="true">
+    <div class="talk-top">
+      <img id="talk-thumb" class="talk-thumb" alt="きょうの え">
+      <button id="talk-close" class="talk-close" type="button" aria-label="おしまいにする">✕</button>
+    </div>
+    <div class="talk-stage">
+      <div id="tane" class="tane" data-state="idle" aria-hidden="true">
+        <span class="ring"></span><span class="ring r2"></span>
+        <svg viewBox="0 0 200 200">
+          <g class="body">
+            <g class="leaf">
+              <path d="M100 66 C 96 48, 98 38, 100 30" stroke="#5aa86e" stroke-width="6" fill="none" stroke-linecap="round"/>
+              <path d="M100 40 C 80 22, 58 26, 54 34 C 66 48, 88 48, 100 40 Z" fill="#7fd08f"/>
+              <path d="M100 36 C 118 16, 142 18, 148 26 C 136 42, 114 44, 100 36 Z" fill="#6cc38a"/>
+            </g>
+            <ellipse cx="100" cy="122" rx="66" ry="72" fill="#f2b36b"/>
+            <ellipse cx="86" cy="96" rx="22" ry="14" fill="#f8cd94" opacity=".8"/>
+            <g class="eyes">
+              <ellipse cx="78" cy="112" rx="9" ry="11" fill="#4a3428"/>
+              <ellipse cx="122" cy="112" rx="9" ry="11" fill="#4a3428"/>
+              <circle cx="81" cy="108" r="3" fill="#fff"/><circle cx="125" cy="108" r="3" fill="#fff"/>
+            </g>
+            <ellipse cx="64" cy="134" rx="10" ry="7" fill="#f08a7a" opacity=".55"/>
+            <ellipse cx="136" cy="134" rx="10" ry="7" fill="#f08a7a" opacity=".55"/>
+            <ellipse class="mouth" cx="100" cy="140" rx="11" ry="9" fill="#c0504a"/>
+          </g>
+        </svg>
+      </div>
+      <div class="think-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div id="talk-bubble" class="talk-bubble" aria-live="polite">こんにちは！</div>
+      <div id="child-bubble" class="child-bubble" aria-live="polite"></div>
+    </div>
+    <div class="talk-bottom">
+      <div id="talk-listen" class="talk-listen" aria-live="polite">👂 きいてるよ</div>
+      <div id="talk-type" class="talk-type">
+        <input id="talk-type-input" type="text" maxlength="100" placeholder="おうちの人が もじで いれる">
+        <button id="talk-type-send" type="button">おくる</button>
+      </div>
+      <div class="talk-parent" aria-label="おうちの人のボタン">
+        <button id="talk-done" type="button">はなしおわった</button>
+        <button id="talk-replay" type="button">もういちど きく</button>
+        <button id="talk-typing" type="button">もじで いれる</button>
+        <button id="talk-skip" type="button">えほんに する</button>
+      </div>
+    </div>
+    <audio id="talk-audio" preload="auto" playsinline></audio>
+  </section>
 
   <section id="book-overlay" class="book-overlay" aria-label="完成した絵本">
     <div class="book">
@@ -1048,7 +1160,7 @@
       }
     }
 
-    async function analyzePicture() {
+    async function analyzePicture({withAudio = true} = {}) {
       const file = $("#picture").files[0];
       if (!file) throw new Error("先に絵を選んでください");
       await ensureConsent();
@@ -1061,20 +1173,23 @@
       form.append("child_name", $("#child-name").value || "きみ");
       if (childProfile.age) form.append("child_age", String(childProfile.age));
       form.append("consent_id", consentId);
+      form.append("with_audio", withAudio ? "true" : "false");
       analysis = await jsonRequest("/api/v1/analyze-picture", {method: "POST", body: form});
       $("#description").textContent = analysis.image_description;
       $("#objects").textContent = `見つけたもの：${(analysis.objects || []).join("・")} ／ ふんいき：${analysis.mood}`;
       $("#question").textContent = analysis.question;
-      $("#question-audio").src = `${analysis.audio_url}?t=${Date.now()}`;
+      if (analysis.audio_url) $("#question-audio").src = `${analysis.audio_url}?t=${Date.now()}`;
       $("#analysis-result").classList.add("visible");
       status("#analyze-status", "AIが絵を見終わりました");
       $("#analyze").disabled = false;
       return analysis;
     }
 
-    async function createStory() {
+    async function createStory(conversation = null) {
       if (!analysis) throw new Error("先に、AIに絵を見てもらってください");
-      const reply = $("#reply").value.trim();
+      const reply = conversation
+        ? (conversation.map((t) => t.child).filter(Boolean).join(" / ") || "（ことばは なかったよ）")
+        : $("#reply").value.trim();
       if (!reply) throw new Error("お子さんの答えを、声か文字で入れてください");
       $("#story").disabled = true;
       status("#story-status", "お話と読み上げの声を作っています…");
@@ -1092,7 +1207,8 @@
           child_age: childProfile.age,
           child_likes: childProfile.likes,
           child_avoid: childProfile.avoid,
-          today_note: $("#today-note").value.trim()
+          today_note: $("#today-note").value.trim(),
+          conversation: conversation || []
         })
       });
       $("#story-title").textContent = data.title;
@@ -1403,18 +1519,10 @@
       autoProgress("写真を確認し、よければ「この写真で始める」を押してください。");
     });
 
-    $("#start-ok").addEventListener("click", async () => {
+    $("#start-ok").addEventListener("click", () => {
+      if (!$("#guardian-consent").checked) return;
       $("#start-ok").disabled = true;
-      try {
-        await analyzePicture();
-        $("#reply-panel").classList.add("visible");
-        autoProgress("▶ を押して質問を聞き、声か文字で答えてください。");
-      } catch (error) {
-        status("#analyze-status", error.message, true);
-        autoProgress(error.message, true);
-      } finally {
-        updateStartButton();
-      }
+      openTalk();
     });
 
     $("#guardian-consent").addEventListener("change", updateStartButton);
@@ -1673,6 +1781,254 @@
         navigator.serviceWorker.register("/static/sw.js").catch(() => {});
       });
     }
+
+    // ===== おしゃべり画面（子どもが見る） =====
+    // 流れ: 絵を見る → 質問 → 子どもが話す（自動で聞き始め、黙ったら自動で止まる）
+    //      → あいづち → 受け止め＋次の質問（最大3往復）→ お話
+    const TALK_MAX_TURNS = 3;
+    const VOICE = (key) => `/static/voice/${key}.wav`;
+    const talk = {runId: 0, conv: [], question: "", lastUrl: "", ctx: null, analyser: null,
+                  listening: null, skip: false, typed: null};
+
+    function talkAlive(id) { return id === talk.runId && $("#talk-overlay").classList.contains("visible"); }
+    function setTane(state) { $("#tane").dataset.state = state; }
+    function aiSays(text) { $("#talk-bubble").textContent = text; }
+    function childSays(text) { $("#child-bubble").textContent = text; }
+
+    function playTalkAudio(url) {
+      return new Promise((resolve) => {
+        const audio = $("#talk-audio");
+        audio.onended = () => resolve();
+        audio.onerror = () => resolve();
+        audio.src = url;
+        audio.play().catch(() => resolve());
+      });
+    }
+
+    async function voiceFor(text) {
+      const data = await jsonRequest("/api/v1/tts/synthesize", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({text, role: "character"})
+      });
+      return `${data.audio_url}?t=${Date.now()}`;
+    }
+
+    async function setupListening() {
+      const stream = await acquireMicrophone();
+      if (!talk.ctx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        talk.ctx = new Ctx();
+      }
+      // resume が終わらない端末があるので、待つのは0.8秒まで（だめなら自動で止めずにボタンで止める）
+      if (talk.ctx.state !== "running") {
+        await Promise.race([talk.ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 800))]);
+      }
+      // 音の大きさを測るだけ。Safari は出口（destination）までつながないと測れないので、
+      // 音量0でつなぐ（子どもの声がスピーカーから出ることはない）
+      talk.source?.disconnect();
+      talk.source = talk.ctx.createMediaStreamSource(stream);
+      talk.analyser = talk.ctx.createAnalyser();
+      talk.analyser.fftSize = 1024;
+      const mute = talk.ctx.createGain();
+      mute.gain.value = 0;
+      talk.source.connect(talk.analyser);
+      talk.analyser.connect(mute);
+      mute.connect(talk.ctx.destination);
+      return stream;
+    }
+
+    // 1回分を聞く。声が出たあと1.4秒黙ったら止める。7秒なにも言わなければ「だまっている」。
+    function listenOnce(id) {
+      return new Promise(async (resolve) => {
+        let stream;
+        try {
+          stream = microphoneStream?.active ? microphoneStream : await setupListening();
+        } catch {
+          $("#talk-type").classList.add("on");
+          aiSays(`${$("#talk-bubble").textContent}\n（マイクが つかえないので、おうちの人が もじで いれてね）`);
+          talk.typed = (text) => resolve({text, blob: null});
+          return;
+        }
+        const chunks = [];
+        const rec = new MediaRecorder(stream);
+        const buf = new Float32Array(talk.analyser.fftSize);
+        const started = performance.now();
+        let heard = false, lastLoud = started, finished = false;
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          clearInterval(timer);
+          talk.listening = null;
+          $("#talk-listen").classList.remove("on");
+          if (rec.state === "recording") rec.stop(); else resolve({blob: null, heard});
+        };
+        rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+        rec.onstop = () => resolve({blob: heard ? new Blob(chunks, {type: rec.mimeType || "audio/webm"}) : null, heard});
+        talk.listening = finish;
+        talk.typed = (text) => { finish(); resolve({text, blob: null}); };
+        rec.start();
+        setTane("listening");
+        $("#talk-listen").classList.add("on");
+        const timer = setInterval(() => {
+          if (!talkAlive(id) || talk.skip) return finish();
+          const now = performance.now();
+          if (talk.ctx.state !== "running") {
+            // 声の大きさが測れないとき: 12秒で止める（「はなしおわった」でも止まる）
+            heard = true;
+            if (now - started > 12000) finish();
+            return;
+          }
+          talk.analyser.getFloatTimeDomainData(buf);
+          let sum = 0; for (const v of buf) sum += v * v;
+          const rms = Math.sqrt(sum / buf.length);
+          if (rms > 0.03) { heard = true; lastLoud = now; }
+          if (heard && now - lastLoud > 1400) finish();
+          else if (!heard && now - started > 7000) finish();
+          else if (now - started > 15000) finish();
+        }, 100);
+      });
+    }
+
+    async function hearChild(id) {
+      const result = await listenOnce(id);
+      if (!talkAlive(id)) return null;
+      if (typeof result.text === "string") return result.text.trim();
+      setTane("thinking");
+      if (!result.blob) return "";
+      playTalkAudio(VOICE(`ack-${1 + Math.floor(Math.random() * 4)}`));
+      try {
+        const form = new FormData();
+        form.append("file", result.blob, "child-reply.webm");
+        const data = await jsonRequest("/api/v1/transcribe", {method: "POST", body: form});
+        return (data.text || "").trim() || UNCLEAR;
+      } catch {
+        return UNCLEAR;
+      }
+    }
+    const UNCLEAR = "\u0000unclear";
+
+    async function speakTo(id, text) {
+      aiSays(text);
+      setTane("thinking");
+      let url;
+      try { url = await voiceFor(text); } catch { url = null; }
+      if (!talkAlive(id)) return;
+      if (url) {
+        talk.lastUrl = url;
+        setTane("talking");
+        await playTalkAudio(url);
+      }
+      if (talkAlive(id)) setTane("idle");
+    }
+
+    function closeTalk() {
+      talk.runId += 1;
+      talk.listening?.();
+      $("#talk-audio").pause();
+      $("#talk-overlay").classList.remove("visible");
+      $("#talk-overlay").setAttribute("aria-hidden", "true");
+      $("#talk-type").classList.remove("on");
+      if (microphoneStream) { microphoneStream.getTracks().forEach((t) => t.stop()); microphoneStream = null; }
+      updateStartButton();
+    }
+
+    // 「この写真で始める」を押した、その操作の中で呼ぶ（iPhoneは操作中でないと音を出せないため）
+    function openTalk() {
+      talk.runId += 1;
+      talk.conv = []; talk.skip = false; talk.typed = null;
+      $("#talk-thumb").src = $("#preview").src;
+      childSays("");
+      $("#talk-type").classList.remove("on");
+      $("#talk-overlay").classList.add("visible");
+      $("#talk-overlay").setAttribute("aria-hidden", "false");
+      aiSays("わあ、すてきな え！ よーく みてみるね。");
+      setTane("talking");
+      const look = playTalkAudio(VOICE("look")).then(() => setTane("thinking"));
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        talk.ctx = talk.ctx || new Ctx();
+        talk.ctx.resume();
+      } catch { /* マイクが使えなければ文字で */ }
+      runTalk(talk.runId, look);
+    }
+
+    async function runTalk(id, lookPlaying) {
+      try {
+        await analyzePicture({withAudio: false});
+        if (!talkAlive(id)) return;
+        await lookPlaying;
+        let question = analysis.question;
+        await speakTo(id, question);
+        for (let turn = 0; turn < TALK_MAX_TURNS && talkAlive(id) && !talk.skip; turn += 1) {
+          let answer = await hearChild(id);
+          if (answer === null || !talkAlive(id)) return;
+          if (answer === UNCLEAR) {
+            // 声はしたけれど聞き取れなかった → 1回だけ聞き直す
+            aiSays("もういっかい、おしえて くれる？");
+            setTane("talking");
+            await playTalkAudio(VOICE("again"));
+            answer = talkAlive(id) ? await hearChild(id) : null;
+            if (answer === null || !talkAlive(id)) return;
+            if (answer === UNCLEAR) answer = "";
+          }
+          childSays(answer || "……");
+          talk.conv.push({ai: question, child: answer});
+          if (talk.skip) break;
+          const reply = await jsonRequest("/api/v1/chat/turn", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+              consent_id: consentId,
+              analysis_id: analysis.analysis_id,
+              image_description: analysis.image_description,
+              history: talk.conv,
+              child_name: $("#child-name").value || "きみ",
+              child_age: childProfile.age,
+              child_likes: childProfile.likes,
+              child_avoid: childProfile.avoid
+            })
+          });
+          if (!talkAlive(id)) return;
+          await speakTo(id, [reply.reaction, reply.next_question].filter(Boolean).join(" "));
+          if (reply.done) break;
+          question = reply.next_question;
+          childSays("");
+        }
+        if (!talkAlive(id)) return;
+        aiSays("よーし、えほんに するね。 ちょっと まっててね。");
+        setTane("talking");
+        const making = playTalkAudio(VOICE("make")).then(() => talkAlive(id) && setTane("thinking"));
+        const story = await createStory(talk.conv.length ? talk.conv : [{ai: analysis.question, child: ""}]);
+        await making;
+        if (!talkAlive(id)) return;
+        closeTalk();
+        openAndReadBook(story);
+      } catch (error) {
+        if (!talkAlive(id)) return;
+        setTane("idle");
+        aiSays(`ごめんね、うまく いかなかったよ。\n${error.message}`);
+      }
+    }
+
+    $("#talk-close").addEventListener("click", closeTalk);
+    $("#talk-done").addEventListener("click", () => talk.listening?.());
+    $("#talk-skip").addEventListener("click", () => { talk.skip = true; talk.listening?.(); });
+    $("#talk-replay").addEventListener("click", () => {
+      if (talk.lastUrl && !talk.listening) { setTane("talking"); playTalkAudio(talk.lastUrl).then(() => setTane("idle")); }
+    });
+    $("#talk-typing").addEventListener("click", () => {
+      $("#talk-type").classList.add("on");
+      $("#talk-type-input").focus();
+    });
+    $("#talk-type-send").addEventListener("click", () => {
+      const text = $("#talk-type-input").value.trim();
+      if (!text || !talk.typed) return;
+      $("#talk-type-input").value = "";
+      const send = talk.typed; talk.typed = null;
+      send(text);
+    });
+
     $("#child-card").addEventListener("click", () => {
       toggleChildForm($("#child-form").hidden);
     });

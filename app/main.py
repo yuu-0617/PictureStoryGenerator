@@ -116,6 +116,33 @@ class StoryResponse(BaseModel):
     choices: list[str]
 
 
+class ChatTurnItem(BaseModel):
+    ai: str = Field(default="", max_length=200)
+    child: str = Field(default="", max_length=200)
+
+
+MAX_CHAT_TURNS = 3
+
+
+class ChatTurnRequest(BaseModel):
+    consent_id: str
+    analysis_id: str
+    image_description: str = Field(max_length=600)
+    # 最後の要素が、いま子どもが答えたもの
+    history: list[ChatTurnItem] = Field(min_length=1, max_length=MAX_CHAT_TURNS)
+    child_name: str = "きみ"
+    child_age: int | None = Field(default=None, ge=2, le=9)
+    child_likes: str = Field(default="", max_length=60)
+    child_avoid: str = Field(default="", max_length=60)
+
+
+class ChatTurnResponse(BaseModel):
+    reaction: str
+    next_question: str
+    done: bool
+    ai_mode: str
+
+
 class StoryRequest(BaseModel):
     consent_id: str
     analysis_id: str
@@ -128,6 +155,8 @@ class StoryRequest(BaseModel):
     child_likes: str = Field(default="", max_length=60)
     child_avoid: str = Field(default="", max_length=60)
     today_note: str = Field(default="", max_length=60)
+    # 絵を見ながらした会話（おしゃべり画面から）。サーバーには保存しない
+    conversation: list[ChatTurnItem] = Field(default_factory=list, max_length=MAX_CHAT_TURNS)
 
 
 class StoryContinuationRequest(BaseModel):
@@ -151,7 +180,7 @@ class StoryContinuationResponse(BaseModel):
 
 
 class TTSRequest(BaseModel):
-    text: str
+    text: str = Field(max_length=300)
     role: Literal["narrator", "character"] = "narrator"
 
 
@@ -578,6 +607,7 @@ async def analyze_picture(
     child_name: str = Form("きみ"),
     consent_id: str = Form(...),
     child_age: int | None = Form(None, ge=2, le=9),
+    with_audio: bool = Form(True),
     guardian: dict = Depends(current_guardian),
 ):
     try:
@@ -639,8 +669,11 @@ async def analyze_picture(
     except MultimodalAIError as exc:
         raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
 
-    result["audio_url"] = await _synthesize(
-        result["question"], "character", "question"
+    # おしゃべり画面は質問の文字を先に見せ、声はあとで頼む（with_audio=false）
+    result["audio_url"] = (
+        await _synthesize(result["question"], "character", "question")
+        if with_audio
+        else None
     )
     result["analysis_id"] = await run_in_threadpool(
         product_data_service.save_analysis,
@@ -701,6 +734,7 @@ async def _create_story(
             child_likes=request.child_likes,
             child_avoid=request.child_avoid,
             today_note=request.today_note,
+            conversation=[t.model_dump() for t in request.conversation],
         )
     except MultimodalAIError as exc:
         raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
@@ -747,6 +781,44 @@ async def _create_story(
         ai_mode=story["ai_mode"],
         experience_mode=request.experience_mode,
         choices=story["choices"],
+    )
+
+
+@app.post("/api/v1/chat/turn", response_model=ChatTurnResponse)
+async def chat_turn(
+    request: ChatTurnRequest,
+    guardian: dict = Depends(current_guardian),
+):
+    """子どもの答えを受け止めて、次の質問を声つきで返す（最大3往復）。"""
+    try:
+        await run_in_threadpool(
+            product_data_service.require_active_consent,
+            request.consent_id,
+            guardian["id"],
+        )
+    except ConsentNotFoundError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    try:
+        turn = await run_in_threadpool(
+            lambda: multimodal_service.chat_turn(
+                image_description=request.image_description,
+                history=[t.model_dump() for t in request.history],
+                child_name=request.child_name,
+                child_age=request.child_age,
+                child_likes=request.child_likes,
+                child_avoid=request.child_avoid,
+                max_turns=MAX_CHAT_TURNS,
+            )
+        )
+    except MultimodalAIError as exc:
+        raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
+    # 文字だけを先に返す（約1秒）。声は画面から /api/v1/tts/synthesize で別に頼む。
+    # 声づくりは約5秒かかるので、待つあいだに返事の文字を見せられる。
+    return ChatTurnResponse(
+        reaction=turn["reaction"],
+        next_question=turn["next_question"],
+        done=turn["done"],
+        ai_mode=turn["ai_mode"],
     )
 
 
