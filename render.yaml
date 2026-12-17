@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: oyako-picture-story-beta
+    name: ehon-no-tane
     runtime: docker
     plan: starter
     region: singapore
@@ -38,4 +38,4 @@ services:
     disk:
       name: beta-data
       mountPath: /var/data
-      sizeGB: 10
+      sizeGB: 1

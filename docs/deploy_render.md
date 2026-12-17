@@ -35,7 +35,7 @@ git push -u origin main
 5. **Apply** を押してデプロイする
 
 `render.yaml` により、Docker Web Service、Singaporeリージョン、ヘルスチェック、
-10 GBのPersistent Disk、Gemini TTSがまとめて設定されます。Persistent Diskを使う
+1 GBのPersistent Disk、Gemini TTSがまとめて設定されます。Persistent Diskを使う
 ため、無料プランではなく有料のStarter Web Serviceを使用します。
 
 ## 3. 公開確認
