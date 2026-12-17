@@ -1,3 +1,4 @@
+import asyncio
 from io import BytesIO
 import logging
 import os
@@ -502,6 +503,11 @@ async def _synthesize(text: str, role: str, prefix: str) -> str:
     return url
 
 
+# 声と声のあいだに入れる無音（秒）。語り手→キャラクターの切り替えが続けて聞こえると、
+# 子どもが誰が話しているかを追えない（ユーザーが実際の声で確認、2026-12-17）。
+VOICE_GAP_SECONDS = 1.0
+
+
 def _combine_wav_files(source_urls: list[str], output_path: Path) -> None:
     expected_format: tuple[int, int, int, str] | None = None
     chunks: list[bytes] = []
@@ -523,9 +529,13 @@ def _combine_wav_files(source_urls: list[str], output_path: Path) -> None:
             chunks.append(audio.readframes(audio.getnframes()))
     if params is None:
         raise ValueError("結合する音声がありません")
+    channels, sample_width, frame_rate, _ = expected_format
+    silence = b"\x00" * int(frame_rate * VOICE_GAP_SECONDS) * channels * sample_width
     with wave.open(str(output_path), "wb") as output:
         output.setparams(params)
-        for chunk in chunks:
+        for index, chunk in enumerate(chunks):
+            if index:
+                output.writeframes(silence)
             output.writeframes(chunk)
 
 
@@ -539,10 +549,7 @@ async def _combine_story_audio(*audio_urls: str) -> str:
         )
     except (OSError, ValueError, wave.Error) as exc:
         path.unlink(missing_ok=True)
-        raise HTTPException(
-            status_code=503,
-            detail=f"読み聞かせ音声を結合できませんでした: {exc}",
-        ) from exc
+        raise _friendly(503, FRIENDLY_VOICE_ERROR, exc) from exc
     return url
 
 
@@ -698,9 +705,10 @@ async def _create_story(
     except MultimodalAIError as exc:
         raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
 
-    narrator_url = await _synthesize(story["narration"], "narrator", "narrator")
-    character_url = await _synthesize(
-        story["character_line"], "character", "character"
+    # 2つの声は同時に作る（順番に作ると約10秒長く待たせる）
+    narrator_url, character_url = await asyncio.gather(
+        _synthesize(story["narration"], "narrator", "narrator"),
+        _synthesize(story["character_line"], "character", "character"),
     )
     full_audio_url = await _combine_story_audio(narrator_url, character_url)
     try:
@@ -787,11 +795,9 @@ async def continue_story(
     except MultimodalAIError as exc:
         raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
 
-    narrator_url = await _synthesize(
-        ending["narration"], "narrator", "ending_narrator"
-    )
-    character_url = await _synthesize(
-        ending["character_line"], "character", "ending_character"
+    narrator_url, character_url = await asyncio.gather(
+        _synthesize(ending["narration"], "narrator", "ending_narrator"),
+        _synthesize(ending["character_line"], "character", "ending_character"),
     )
     full_audio_url = await _combine_story_audio(
         book["audio_url_narrator"],

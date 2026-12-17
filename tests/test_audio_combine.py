@@ -28,5 +28,10 @@ def test_story_audio_is_combined_into_one_track(
     )
 
     with wave.open(str(combined), "rb") as audio:
-        assert audio.getnframes() == 50
+        # 20フレーム ＋ 1秒の無音（24000フレーム）＋ 30フレーム
+        assert audio.getnframes() == 20 + 24000 + 30
         assert audio.getframerate() == 24000
+        frames = audio.readframes(audio.getnframes())
+    assert frames[:2] == b"\x01\x00"
+    assert frames[40:40 + 24000 * 2] == b"\x00" * (24000 * 2)
+    assert frames[-2:] == b"\x02\x00"

@@ -48,6 +48,14 @@ def _clean_note(value: str | None, limit: int = 60) -> str:
     return text.replace("「", "").replace("」", "")[:limit]
 
 
+def _strip_outer_quotes(text: str) -> str:
+    """セリフの外側のかぎかっこを外す（画面側で付けるので二重になる）。"""
+    cleaned = text.strip()
+    while len(cleaned) >= 2 and cleaned[0] in "「『\"" and cleaned[-1] in "」』\"":
+        cleaned = cleaned[1:-1].strip()
+    return cleaned
+
+
 def _age_guide(age: int | None) -> str:
     if age is None:
         return "3〜8歳の子どもにわかる言葉で書いてください。"
@@ -288,6 +296,7 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
         )
         result = self._generate_json(prompt, system, GeneratedStory)
         result["ai_mode"] = "gemini"
+        result["character_line"] = _strip_outer_quotes(result["character_line"])
         return result
 
     def continue_story(
@@ -334,6 +343,7 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
         )
         result = self._generate_json(prompt, system, GeneratedEnding)
         result["ai_mode"] = "gemini"
+        result["character_line"] = _strip_outer_quotes(result["character_line"])
         return result
 
     def transcribe(
