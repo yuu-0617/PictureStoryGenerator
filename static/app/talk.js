@@ -1,0 +1,251 @@
+// えほんのたね — 絵を見せて、キャラクターとおしゃべりする（子どもの画面）
+// 流れ: 写真をえらぶ →「この えで いい？」→ 絵を見る → 質問 → ボタンを押して答える
+//      → キャラクターが答えを声でくり返して受け止める（違ったら「✖ ちがうよ」）→ 最大3往復 → 紙芝居
+import {
+  $, api, ApiError, store, show, sleep, play, stopVoice, unlockAudio, filler, synthesize,
+  holdToRecord, transcribe, releaseMicrophone, isBedtime, childName
+} from "./core.js";
+import {session, goHome, mountTane, showEnough, needConsentAgain, refreshUsage} from "./main.js";
+import {playDrawingStory, openRest} from "./kami.js";
+
+const MAX_TURNS = 3;
+const talk = {runId: 0, file: null, imageUrl: "", analysis: null, conv: [], lastUrl: "", skip: false, rec: null, undo: null};
+const alive = (id) => id === talk.runId && !$(".talk").hidden;
+
+function tane() { return mountTane($("#talk-tane")); }
+function setTane(state) {
+  tane().dataset.state = state;
+  $("#talk-dots").classList.toggle("on", state === "thinking");
+}
+function aiSays(text) { $("#talk-bubble").textContent = text; }
+function childSays(text) { $("#child-bubble").textContent = text ? `「${text}」` : ""; }
+
+export function startPictureTalk(file) {
+  talk.file = file;
+  if (talk.imageUrl) URL.revokeObjectURL(talk.imageUrl);
+  talk.imageUrl = URL.createObjectURL(file);
+  $("#confirm-img").src = talk.imageUrl;
+  show("confirm-pic");
+}
+
+async function speak(id, text, speech) {
+  aiSays(text);
+  setTane("thinking");
+  let url = null;
+  try { url = await synthesize(speech || text); } catch { /* 声なしでも文字で進む */ }
+  if (!alive(id)) return;
+  if (url) {
+    talk.lastUrl = url;
+    setTane("talking");
+    await play(url);
+  }
+  if (alive(id)) setTane("idle");
+}
+
+// 子どもの答えを1つもらう。返り値: {text} / {undo:true} / null（えほんにする・中止）
+async function hear(id) {
+  for (;;) {
+    childSays("");
+    talk.rec = holdToRecord($("#talk-mic"), {
+      onPress: () => setTane("listening"),
+      onRelease: () => setTane("idle"),
+      onTooShort: () => {
+        aiSays("ボタンを おしたまま、はなしてね。");
+        setTane("talking");
+        play(filler("nagaku")).then(() => alive(id) && setTane("idle"));
+      }
+    });
+    const result = await talk.rec.promise;
+    talk.rec = null;
+    if (!alive(id) || !result || result.skip) return null;
+    if (result.undo) return {undo: true};
+    if (result.micError) {
+      $("#talk-type").hidden = false;
+      aiSays("マイクが つかえないみたい。おうちの人が もじで いれてね。");
+      continue;
+    }
+    if (typeof result.text === "string") return {text: result.text.trim()};
+    setTane("thinking");
+    play(filler(`ack-${1 + Math.floor(Math.random() * 4)}`));
+    const text = await transcribe(result.blob);
+    if (!alive(id)) return null;
+    if (text) return {text};
+    aiSays("もういっかい、おしえて くれる？");
+    setTane("talking");
+    await play(filler("again"));
+  }
+}
+
+function handleError(error, id) {
+  if (!alive(id)) return;
+  if (error instanceof ApiError && error.status === 403) return needConsentAgain();
+  if (error instanceof ApiError && error.status === 429) return showEnough();
+  setTane("idle");
+  aiSays("ごめんね、うまく いかなかったよ。もういちど ためしてね。");
+}
+
+async function run(id) {
+  try {
+    if (!store.data.consentId) return needConsentAgain();
+    aiSays("わあ、すてきな え！ よーく みてみるね。");
+    setTane("talking");
+    const looking = play(filler("look")).then(() => alive(id) && setTane("thinking"));
+    const form = new FormData();
+    form.append("file", talk.file);
+    form.append("child_name", childName());
+    if (store.data.child.age) form.append("child_age", String(store.data.child.age));
+    form.append("consent_id", store.data.consentId);
+    form.append("with_audio", "false");
+    form.append("voice", store.data.voice);
+    talk.analysis = await api("/api/v1/analyze-picture", {method: "POST", form});
+    if (!alive(id)) return;
+    await looking;
+    let question = {text: talk.analysis.question, speech: talk.analysis.question_speech};
+    await speak(id, question.text, question.speech);
+
+    while (talk.conv.length < MAX_TURNS && alive(id) && !talk.skip) {
+      $("#talk-undo").hidden = talk.conv.length === 0;
+      const answer = await hear(id);
+      if (!alive(id)) return;
+      if (answer === null) break;
+      if (answer.undo) {
+        // 聞きまちがい → ひとつ前の質問に戻って、言い直してもらう
+        const last = talk.conv.pop();
+        question = last.question;
+        childSays("");
+        aiSays("ごめんね、もういっかい おしえて くれる？");
+        setTane("talking");
+        await play(filler("gomen"));
+        aiSays(question.text);
+        setTane("idle");
+        continue;
+      }
+      $("#talk-undo").hidden = true;
+      childSays(answer.text);
+      talk.conv.push({ai: question.text, child: answer.text, question});
+      setTane("thinking");
+      const reply = await api("/api/v1/chat/turn", {
+        method: "POST",
+        json: {
+          consent_id: store.data.consentId,
+          analysis_id: talk.analysis.analysis_id,
+          image_description: talk.analysis.image_description,
+          history: talk.conv.map(({ai, child}) => ({ai, child})),
+          child_name: childName(),
+          child_age: store.data.child.age,
+          child_likes: store.data.child.likes,
+          child_avoid: store.data.child.avoid
+        }
+      });
+      if (!alive(id)) return;
+      const said = [reply.reaction, reply.next_question].filter(Boolean).join(" ");
+      $("#talk-undo").hidden = false; // 返事で「〇〇なんだね」と言い直す。違ったら押せる
+      await speak(id, said, reply.speech);
+      if (reply.done) {
+        // 最後の答えも、言い直しを聞いてから少しだけ「ちがうよ」を待つ
+        const undo = await Promise.race([
+          new Promise((resolve) => { talk.undo = () => resolve(true); }),
+          sleep(2500).then(() => false)
+        ]);
+        talk.undo = null;
+        if (undo && alive(id)) {
+          const last = talk.conv.pop();
+          question = last.question;
+          aiSays("ごめんね、もういっかい おしえて くれる？");
+          setTane("talking");
+          await play(filler("gomen"));
+          aiSays(question.text);
+          setTane("idle");
+          continue;
+        }
+        break;
+      }
+      question = {text: reply.next_question, speech: ""};
+    }
+    if (!alive(id)) return;
+    $("#talk-undo").hidden = true;
+    await makeStory(id);
+  } catch (error) {
+    handleError(error, id);
+  }
+}
+
+async function makeStory(id) {
+  aiSays("よーし、えほんに するね。 ちょっと まっててね。");
+  setTane("talking");
+  const waiting = play(filler("make")).then(() => alive(id) && setTane("thinking"));
+  const bedtime = isBedtime(session.settings);
+  const conversation = talk.conv.length
+    ? talk.conv.map(({ai, child}) => ({ai, child}))
+    : [{ai: talk.analysis.question, child: ""}];
+  const story = await api("/api/v1/story", {
+    method: "POST",
+    json: {
+      consent_id: store.data.consentId,
+      analysis_id: talk.analysis.analysis_id,
+      image_description: talk.analysis.image_description,
+      child_reply: conversation.map((t) => t.child).filter(Boolean).join(" / ") || "（ことばは なかったよ）",
+      child_name: childName(),
+      experience_mode: bedtime ? "bedtime" : "day",
+      child_age: store.data.child.age,
+      child_likes: store.data.child.likes,
+      child_avoid: store.data.child.avoid,
+      today_note: store.data.todayNote || "",
+      conversation,
+      focus_labels: (talk.analysis.regions || []).map((r) => r.label),
+      voice: store.data.voice
+    }
+  });
+  store.save({todayNote: ""}); // きょうのひとことは1回だけ
+  await waiting;
+  if (!alive(id)) return;
+  closeTalk(false);
+  refreshUsage();
+  if (bedtime) {
+    openRest({title: story.title, urls: [story.audio_url_full]});
+  } else {
+    playDrawingStory(story, {image: talk.imageUrl, regions: talk.analysis.regions || []});
+  }
+}
+
+function closeTalk(home = true) {
+  talk.runId += 1;
+  talk.rec?.cancel();
+  stopVoice();
+  releaseMicrophone(); // マイクを使っているあいだは、iPhone の音が小さくなるため
+  $("#talk-type").hidden = true;
+  if (home) goHome();
+}
+
+function openTalk() {
+  talk.runId += 1;
+  Object.assign(talk, {conv: [], skip: false, lastUrl: "", analysis: null});
+  $("#talk-thumb").src = talk.imageUrl;
+  childSays("");
+  aiSays("");
+  $("#talk-undo").hidden = true;
+  $("#talk-type").hidden = true;
+  show("talk");
+  run(talk.runId);
+}
+
+$("#pic-yes").addEventListener("click", () => { unlockAudio(); openTalk(); });
+$("#pic-no").addEventListener("click", goHome);
+$("#talk-close").addEventListener("click", () => closeTalk(true));
+$("#talk-skip").addEventListener("click", () => { talk.skip = true; talk.rec?.cancel(); });
+$("#talk-undo").addEventListener("click", () => {
+  unlockAudio();
+  if (talk.undo) return talk.undo(); // 最後の答えのあとに押された
+  talk.rec?.cancel({undo: true});   // 次の答えを待っているあいだに押された → ひとつ前の質問へ
+});
+$("#talk-replay").addEventListener("click", () => {
+  if (talk.lastUrl) { setTane("talking"); play(talk.lastUrl).then(() => setTane("idle")); }
+});
+$("#talk-typing").addEventListener("click", () => { $("#talk-type").hidden = false; $("#talk-type-input").focus(); });
+$("#talk-type-send").addEventListener("click", () => {
+  const text = $("#talk-type-input").value.trim();
+  if (!text || !talk.rec) return;
+  $("#talk-type-input").value = "";
+  $("#talk-type").hidden = true;
+  talk.rec.give(text);
+});

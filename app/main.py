@@ -1,5 +1,6 @@
 import asyncio
 from io import BytesIO
+import json
 import logging
 import os
 import time
@@ -22,6 +23,7 @@ from fastapi import (
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import RedirectResponse
 from starlette.staticfiles import StaticFiles
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -148,6 +150,7 @@ class ChatTurnRequest(BaseModel):
 
 
 class ChatTurnResponse(BaseModel):
+    speech: str
     reaction: str
     next_question: str
     done: bool
@@ -170,6 +173,7 @@ class StoryRequest(BaseModel):
     conversation: list[ChatTurnItem] = Field(default_factory=list, max_length=MAX_CHAT_TURNS)
     # 絵の要素の名前（紙芝居で、場面ごとにどこへ寄るか選ぶため）
     focus_labels: list[str] = Field(default_factory=list, max_length=5)
+    voice: Literal["Puck", "Achernar"] | None = None
 
 
 class StoryContinuationRequest(BaseModel):
@@ -179,6 +183,7 @@ class StoryContinuationRequest(BaseModel):
     child_name: str = "きみ"
     child_age: int | None = Field(default=None, ge=2, le=9)
     child_avoid: str = Field(default="", max_length=60)
+    voice: Literal["Puck", "Achernar"] | None = None
 
 
 class StoryContinuationResponse(BaseModel):
@@ -194,6 +199,7 @@ class StoryContinuationResponse(BaseModel):
 
 class TTSRequest(BaseModel):
     text: str = Field(max_length=300)
+    voice: Literal["Puck", "Achernar"] | None = None
     role: Literal["narrator", "character"] = "narrator"
 
 
@@ -248,14 +254,9 @@ def _set_session_cookie(response: Response, token: str) -> None:
     )
 
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def read_root():
-    return {
-        "message": "Picture Story Generator multimodal AI",
-        "demo": "/static/demo.html",
-        "docs": "/docs",
-        "system_health": "/api/v1/health",
-    }
+    return RedirectResponse("/static/app.html", status_code=307)
 
 
 @app.get("/api/v1/health")
@@ -536,10 +537,15 @@ def _audio_path(prefix: str) -> tuple[Path, str]:
     return AUDIO_DIR / filename, f"{AUDIO_URL_PREFIX}/{filename}"
 
 
-async def _synthesize(text: str, role: str, prefix: str) -> str:
+CharacterVoice = Literal["Puck", "Achernar"]
+
+
+async def _synthesize(text: str, role: str, prefix: str, voice: str | None = None) -> str:
     path, url = _audio_path(prefix)
     try:
-        await run_in_threadpool(tts_service.generate_audio, text, path, role)
+        await run_in_threadpool(
+            lambda: tts_service.generate_audio(text, path, role, voice=voice)
+        )
     except (AivisSpeechError, ValueError) as exc:
         raise _friendly(503, FRIENDLY_VOICE_ERROR, exc) from exc
     return url
@@ -603,7 +609,7 @@ async def synthesize_speech(
     del guardian
     if not request.text.strip():
         raise HTTPException(status_code=422, detail="読み上げる文章を入力してください")
-    audio_url = await _synthesize(request.text, request.role, request.role)
+    audio_url = await _synthesize(request.text, request.role, request.role, request.voice)
     speaker, style = tts_service.role_voices[request.role]
     return {
         "status": "success",
@@ -621,6 +627,7 @@ async def analyze_picture(
     consent_id: str = Form(...),
     child_age: int | None = Form(None, ge=2, le=9),
     with_audio: bool = Form(True),
+    voice: Literal["Puck", "Achernar"] | None = Form(None),
     guardian: dict = Depends(current_guardian),
 ):
     try:
@@ -684,7 +691,9 @@ async def analyze_picture(
 
     # おしゃべり画面は質問の文字を先に見せ、声はあとで頼む（with_audio=false）
     result["audio_url"] = (
-        await _synthesize(result["question"], "character", "question")
+        await _synthesize(
+            result.get("question_speech") or result["question"], "character", "question", voice
+        )
         if with_audio
         else None
     )
@@ -756,14 +765,22 @@ async def _create_story(
     # 声はぜんぶ同時に作る（7つでも約8秒。順番だと40秒以上かかる）
     choices = story.get("choices") or []
     choice_line = (
-        f"つぎは どうする？ {choices[0]}？ それとも、{choices[1]}？"
+        story.get("choices_speech")
+        or f"つぎは どうする？ {choices[0]}？ それとも、{choices[1]}？"
         if request.experience_mode == "day" and len(choices) >= 2
         else ""
     )
+    # 声には、漢字まじりの「声用の文」を渡す（ひらがなだけだと読み違える）
     jobs = [
-        _synthesize(story["title"], "narrator", "title"),
-        _synthesize(story["character_line"], "character", "character"),
-        *(_synthesize(scene["text"], "narrator", "scene") for scene in story["scenes"]),
+        _synthesize(story.get("title_speech") or story["title"], "narrator", "title"),
+        _synthesize(
+            story.get("character_line_speech") or story["character_line"],
+            "character", "character", request.voice,
+        ),
+        *(
+            _synthesize(scene.get("speech") or scene["text"], "narrator", "scene")
+            for scene in story["scenes"]
+        ),
     ]
     if choice_line:
         jobs.append(_synthesize(choice_line, "narrator", "choices"))
@@ -852,6 +869,8 @@ async def chat_turn(
     # 文字だけを先に返す（約1秒）。声は画面から /api/v1/tts/synthesize で別に頼む。
     # 声づくりは約5秒かかるので、待つあいだに返事の文字を見せられる。
     return ChatTurnResponse(
+        speech=turn.get("speech")
+        or " ".join(x for x in (turn["reaction"], turn["next_question"]) if x),
         reaction=turn["reaction"],
         next_question=turn["next_question"],
         done=turn["done"],
@@ -873,7 +892,9 @@ ENDING_CACHE_SECONDS = 30 * 60
 _ending_tasks: dict[tuple[str, str], tuple[float, asyncio.Task]] = {}
 
 
-async def _make_ending(book: dict, choice: str, child_name: str, child_age, child_avoid) -> dict:
+async def _make_ending(
+    book: dict, choice: str, child_name: str, child_age, child_avoid, voice: str | None = None
+) -> dict:
     ending = await run_in_threadpool(
         lambda: multimodal_service.continue_story(
             title=book["title"],
@@ -885,8 +906,11 @@ async def _make_ending(book: dict, choice: str, child_name: str, child_age, chil
         )
     )
     narrator_url, character_url = await asyncio.gather(
-        _synthesize(ending["narration"], "narrator", "ending_narrator"),
-        _synthesize(ending["character_line"], "character", "ending_character"),
+        _synthesize(ending.get("narration_speech") or ending["narration"], "narrator", "ending_narrator"),
+        _synthesize(
+            ending.get("character_line_speech") or ending["character_line"],
+            "character", "ending_character", voice,
+        ),
     )
     return {"ending": ending, "narrator_url": narrator_url, "character_url": character_url}
 
@@ -927,6 +951,7 @@ class PrepareEndingsRequest(BaseModel):
     child_name: str = "きみ"
     child_age: int | None = Field(default=None, ge=2, le=9)
     child_avoid: str = Field(default="", max_length=60)
+    voice: Literal["Puck", "Achernar"] | None = None
 
 
 @app.post("/api/v1/story/prepare-endings", status_code=202)
@@ -945,12 +970,130 @@ async def prepare_endings(
         if key in _ending_tasks:
             continue
         task = asyncio.create_task(
-            _make_ending(book, choice, request.child_name, request.child_age, request.child_avoid)
+            _make_ending(
+                book, choice, request.child_name, request.child_age, request.child_avoid,
+                request.voice,
+            )
         )
         task.add_done_callback(lambda t: t.cancelled() or t.exception())  # 失敗は選んだときに作り直す
         _ending_tasks[key] = (time.monotonic(), task)
         started += 1
     return {"preparing": started}
+
+
+# ===== おはなしの たな（昔話・世界の名作） =====
+# 本文・絵・語りの声は static/tales/ に用意済み。AI を使うのは、子どもの予想を受け止めるときと、
+# 子どもが考えた続きを作るときだけ。
+def _load_tales() -> dict[str, dict]:
+    path = STATIC_DIR / "tales" / "tales.json"
+    try:
+        return {t["id"]: t for t in json.loads(path.read_text(encoding="utf-8"))["tales"]}
+    except (OSError, ValueError, KeyError):
+        logger.warning("おはなしの たなを読めませんでした", exc_info=True)
+        return {}
+
+
+TALES = _load_tales()
+
+
+def _tale(tale_id: str) -> dict:
+    tale = TALES.get(tale_id)
+    if tale is None:
+        raise HTTPException(status_code=404, detail="おはなしが見つかりません")
+    return tale
+
+
+async def _require_consent_and_usage(consent_id: str, guardian: dict) -> None:
+    try:
+        await run_in_threadpool(
+            product_data_service.require_active_consent, consent_id, guardian["id"]
+        )
+        await run_in_threadpool(account_service.assert_usage_allowed, guardian["id"])
+    except ConsentNotFoundError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except UsageLimitError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+
+class TaleReactRequest(BaseModel):
+    consent_id: str
+    tale_id: str
+    scene_index: int = Field(ge=0, le=20)
+    answer: str = Field(default="", max_length=200)
+    child_name: str = "きみ"
+    child_age: int | None = Field(default=None, ge=2, le=9)
+
+
+@app.post("/api/v1/tales/react")
+async def tale_react(request: TaleReactRequest, guardian: dict = Depends(current_guardian)):
+    """昔話の途中の「どうなると おもう？」に答えたとき、予想を受け止める（声は画面から頼む）。"""
+    tale = _tale(request.tale_id)
+    scenes = tale["scenes"]
+    if request.scene_index >= len(scenes) or "ask" not in scenes[request.scene_index]:
+        raise HTTPException(status_code=422, detail="この場面には問いかけがありません")
+    await _require_consent_and_usage(request.consent_id, guardian)
+    try:
+        return await run_in_threadpool(
+            lambda: multimodal_service.tale_react(
+                tale_title=tale["title"],
+                story_so_far="".join(s["speech"] for s in scenes[: request.scene_index + 1]),
+                question=scenes[request.scene_index]["ask"]["question"],
+                answer=request.answer,
+                child_name=request.child_name,
+                child_age=request.child_age,
+            )
+        )
+    except MultimodalAIError as exc:
+        raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
+
+
+class TalePrediction(BaseModel):
+    question: str = Field(default="", max_length=120)
+    answer: str = Field(default="", max_length=200)
+
+
+class TaleEndingRequest(BaseModel):
+    consent_id: str
+    tale_id: str
+    answer: str = Field(default="", max_length=200)
+    predictions: list[TalePrediction] = Field(default_factory=list, max_length=4)
+    child_name: str = "きみ"
+    child_age: int | None = Field(default=None, ge=2, le=9)
+    child_avoid: str = Field(default="", max_length=60)
+
+
+@app.post("/api/v1/tales/ending")
+async def tale_ending(request: TaleEndingRequest, guardian: dict = Depends(current_guardian)):
+    """山場から先を、子どもが考えたとおりのお話にする（1冊として数える）。"""
+    tale = _tale(request.tale_id)
+    await _require_consent_and_usage(request.consent_id, guardian)
+    try:
+        ending = await run_in_threadpool(
+            lambda: multimodal_service.tale_ending(
+                tale_title=tale["title"],
+                setup=tale["finale"]["setup"],
+                question=tale["finale"]["question"],
+                answer=request.answer,
+                predictions=[p.model_dump() for p in request.predictions],
+                child_name=request.child_name,
+                child_age=request.child_age,
+                child_avoid=request.child_avoid,
+            )
+        )
+    except MultimodalAIError as exc:
+        raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
+    urls = await asyncio.gather(
+        *(_synthesize(scene["speech"], "narrator", "tale") for scene in ending["scenes"])
+    )
+    await run_in_threadpool(account_service.increment_book, guardian["id"])
+    return {
+        "scenes": [
+            {"text": scene["text"], "audio_url": url}
+            for scene, url in zip(ending["scenes"], urls)
+        ],
+        "next_prompt": ending["next_prompt"],
+        "ai_mode": ending["ai_mode"],
+    }
 
 
 @app.post(
@@ -993,6 +1136,7 @@ async def continue_story(
             prepared = await _make_ending(
                 book, request.selected_choice,
                 request.child_name, request.child_age, request.child_avoid,
+                request.voice,
             )
         except MultimodalAIError as exc:
             raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc

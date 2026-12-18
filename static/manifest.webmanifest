@@ -1,13 +1,13 @@
 {
   "name": "えほんのたね",
   "short_name": "えほんのたね",
-  "description": "子どもの絵と声から、1回1冊で終わる親子のAI絵本を作ります。",
-  "start_url": "/static/demo.html",
+  "description": "子どもの絵とおしゃべりから、1回1冊で終わる紙芝居ができます。",
+  "start_url": "/static/app.html",
   "scope": "/static/",
   "display": "standalone",
-  "background_color": "#03080c",
-  "theme_color": "#03080c",
-  "orientation": "portrait-primary",
+  "background_color": "#fffaf1",
+  "theme_color": "#fff3dc",
+  "orientation": "any",
   "lang": "ja",
   "categories": ["education", "family"],
   "icons": [
