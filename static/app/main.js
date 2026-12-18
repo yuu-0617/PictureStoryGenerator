@@ -52,8 +52,8 @@ function readChildForm(root) {
 
 // ---------- 声えらび ----------
 const VOICES = [
-  {id: "Puck", name: "げんきな こえ", note: "明るく、はきはき"},
-  {id: "Achernar", name: "やさしい こえ", note: "やわらかく、ゆっくり"}
+  {id: "Puck", name: "男の人の声", note: "明るく、はきはき"},
+  {id: "Achernar", name: "女の人の声", note: "やわらかく、ゆっくり"}
 ];
 
 function renderVoicePick(root) {
