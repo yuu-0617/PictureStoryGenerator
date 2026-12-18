@@ -1,0 +1,254 @@
+// えほんのたね — 画面どうしで使う道具（API、端末に保存する設定、声の再生、画面の切り替え）
+
+export const $ = (selector, root = document) => root.querySelector(selector);
+export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ---------- サーバー ----------
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function api(url, {method = "GET", json, form} = {}) {
+  const options = {method, headers: {}};
+  if (json !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(json);
+  } else if (form) {
+    options.body = form;
+  }
+  const response = await fetch(url, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = Array.isArray(data.detail) ? "入力を確かめてください" : data.detail;
+    throw new ApiError(detail || `うまくいきませんでした（${response.status}）`, response.status);
+  }
+  return data;
+}
+
+// ---------- 端末に保存するもの（サーバーには送らない） ----------
+// この子のこと・暗証番号・声・同意の番号など。保護者の端末にだけ置く。
+const STORE_KEY = "ehon.app.v1";
+const OLD_CHILD_KEY = "ehon.child.v1";
+
+const defaults = () => ({
+  setupDone: false,
+  splashSeen: false,
+  pinHash: "",
+  pinSalt: "",
+  voice: "Puck",
+  mode: "auto", // auto（時刻で決める）/ day / bedtime
+  consentId: "",
+  child: {name: "", age: null, likes: "", avoid: ""},
+  todayNote: ""
+});
+
+export const store = {
+  data: defaults(),
+  load() {
+    try {
+      this.data = {...defaults(), ...JSON.parse(localStorage.getItem(STORE_KEY) || "{}")};
+      const old = JSON.parse(localStorage.getItem(OLD_CHILD_KEY) || "null");
+      if (old && !this.data.child.name && !this.data.child.age) {
+        this.data.child = {...this.data.child, ...old, name: old.name || ""};
+      }
+    } catch {
+      this.data = defaults();
+    }
+    return this.data;
+  },
+  save(patch = {}) {
+    this.data = {...this.data, ...patch};
+    localStorage.setItem(STORE_KEY, JSON.stringify(this.data));
+    return this.data;
+  },
+  reset() {
+    localStorage.removeItem(STORE_KEY);
+    localStorage.removeItem(OLD_CHILD_KEY);
+    this.data = defaults();
+  }
+};
+
+export const childName = () => store.data.child.name || "きみ";
+
+export async function hashPin(pin, salt) {
+  const bytes = new TextEncoder().encode(`${salt}:${pin}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// ---------- 声 ----------
+// iPhone は「指で触ったとき」に一度鳴らした audio でないと、あとから鳴らせない。
+// すべての声を1つの audio で鳴らし、子どもがボタンを押すたびに unlockAudio() を呼ぶ。
+const player = new Audio();
+player.preload = "auto";
+player.setAttribute("playsinline", "");
+let unlocked = false;
+
+export function unlockAudio() {
+  if (unlocked) return;
+  player.src = "/static/voice/silence.wav";
+  player.play().then(() => { unlocked = true; }).catch(() => {});
+}
+
+let playToken = 0;
+export function play(url) {
+  const token = ++playToken;
+  return new Promise((resolve) => {
+    if (!url) return resolve();
+    const done = () => {
+      if (token === playToken) {
+        player.onended = player.onerror = null;
+      }
+      resolve();
+    };
+    player.onended = done;
+    player.onerror = done;
+    player.src = url;
+    player.play().catch(done);
+  });
+}
+
+export function stopVoice() {
+  playToken += 1;
+  player.onended?.();
+  player.pause();
+}
+
+// 前もって作った短い声（あいづち等）。声は保護者が選んだもの。
+export const filler = (key) => `/static/voice/${store.data.voice}/${key}.wav`;
+export const HYOSHIGI = "/static/voice/hyoshigi.wav";
+
+export async function synthesize(text) {
+  const data = await api("/api/v1/tts/synthesize", {
+    method: "POST",
+    json: {text, role: "character", voice: store.data.voice}
+  });
+  return `${data.audio_url}?t=${Date.now()}`;
+}
+
+// ---------- 画面の切り替え ----------
+const listeners = {};
+export let currentScreen = "";
+
+export function show(name) {
+  $$(".screen").forEach((el) => {
+    const on = el.dataset.screen === name;
+    el.hidden = !on;
+    el.setAttribute("aria-hidden", on ? "false" : "true");
+  });
+  currentScreen = name;
+  (listeners[name] || []).forEach((fn) => fn());
+  document.dispatchEvent(new CustomEvent("screen", {detail: name}));
+}
+
+export function onShow(name, fn) {
+  (listeners[name] ||= []).push(fn);
+}
+
+// ---------- 昼 / 寝る前 ----------
+export function isBedtime(settings) {
+  if (store.data.mode === "day") return false;
+  if (store.data.mode === "bedtime") return true;
+  if (!settings?.bedtime_start) return false;
+  const [h, m] = settings.bedtime_start.split(":").map(Number);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: settings.timezone || "Asia/Tokyo", hour: "2-digit", minute: "2-digit", hour12: false
+  }).formatToParts(new Date());
+  const hour = Number(parts.find((p) => p.type === "hour").value) % 24;
+  const minute = Number(parts.find((p) => p.type === "minute").value);
+  const now = hour * 60 + minute;
+  return now >= h * 60 + m || now < 6 * 60;
+}
+
+// ---------- 押しているあいだだけ聞く ----------
+let micStream = null;
+
+export async function microphone() {
+  if (micStream?.active) return micStream;
+  micStream = await navigator.mediaDevices.getUserMedia({audio: true});
+  return micStream;
+}
+
+export function releaseMicrophone() {
+  micStream?.getTracks().forEach((track) => track.stop());
+  micStream = null;
+}
+
+// button を押しているあいだ録音し、離したら Blob を返す。
+// hooks.onPress / onRelease で見た目を変える。cancel() で中止（null を返す）。
+export function holdToRecord(button, hooks = {}) {
+  let rec = null, chunks = [], pressedAt = 0, finished = false, resolveFn;
+  const promise = new Promise((resolve) => { resolveFn = resolve; });
+  const finish = (value) => {
+    if (finished) return;
+    finished = true;
+    button.classList.remove("on", "pressed");
+    button.onpointerdown = button.onpointerup = button.onpointercancel = null;
+    resolveFn(value);
+  };
+  button.classList.add("on");
+  button.oncontextmenu = (event) => event.preventDefault();
+  button.onpointerdown = async (event) => {
+    event.preventDefault();
+    if (finished || rec?.state === "recording") return;
+    unlockAudio();
+    button.setPointerCapture?.(event.pointerId);
+    button.classList.add("pressed");
+    stopVoice();
+    hooks.onPress?.();
+    pressedAt = performance.now();
+    try {
+      const stream = await microphone();
+      if (!button.classList.contains("pressed")) { hooks.onRelease?.(); return; }
+      chunks = [];
+      rec = new MediaRecorder(stream);
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
+        hooks.onRelease?.();
+        if (performance.now() - pressedAt < 600) {
+          hooks.onTooShort?.();
+          return;
+        }
+        finish({blob: new Blob(chunks, {type: rec.mimeType || "audio/webm"})});
+      };
+      rec.start();
+    } catch {
+      button.classList.remove("pressed");
+      hooks.onRelease?.();
+      finish({micError: true});
+    }
+  };
+  const release = () => {
+    if (!button.classList.contains("pressed")) return;
+    button.classList.remove("pressed");
+    if (rec?.state === "recording") rec.stop();
+    else hooks.onRelease?.();
+  };
+  button.onpointerup = release;
+  button.onpointercancel = release;
+  return {
+    promise,
+    cancel(value = null) {
+      if (rec?.state === "recording") { rec.onstop = null; rec.stop(); }
+      button.classList.remove("pressed");
+      hooks.onRelease?.();
+      finish(value);
+    },
+    give(text) { finish({text}); }
+  };
+}
+
+export async function transcribe(blob) {
+  try {
+    const form = new FormData();
+    form.append("file", blob, "child-reply.webm");
+    const data = await api("/api/v1/transcribe", {method: "POST", form});
+    return (data.text || "").trim();
+  } catch {
+    return "";
+  }
+}

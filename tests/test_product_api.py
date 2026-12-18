@@ -98,8 +98,10 @@ def test_consent_analyze_story_list_and_delete(
     )
     account_service = AccountService(database_path=tmp_path / "app.db")
 
-    async def fake_synthesize(text: str, role: str, prefix: str) -> str:
-        del text, role
+    spoken: list[tuple[str, str, str | None]] = []
+
+    async def fake_synthesize(text: str, role: str, prefix: str, voice: str | None = None) -> str:
+        spoken.append((prefix, text, voice))
         return f"/static/audio/{prefix}.wav"
 
     async def fake_combine(*audio_urls: str) -> str:
@@ -221,6 +223,7 @@ def test_consent_analyze_story_list_and_delete(
                 {"ai": "あか と あお、どっち？", "child": "あお"},
             ],
             "focus_labels": ["くも"],
+            "voice": "Achernar",
         },
     )
     assert story_response.status_code == 200
@@ -241,6 +244,10 @@ def test_consent_analyze_story_list_and_delete(
     assert all(scene["audio_url"] == "/static/audio/scene.wav" for scene in story_json["scenes"])
     assert story_json["audio_url_title"] == "/static/audio/title.wav"
     assert story_json["audio_url_choices"] == "/static/audio/choices.wav"
+    # セリフだけ、保護者が選んだキャラクターの声。語りはいつもの声
+    voices = {prefix: voice for prefix, _, voice in spoken}
+    assert voices["character"] == "Achernar"
+    assert voices["scene"] is None
     # 「この子のこと」はAIに渡すだけで、サーバーのデータベースには残さない
     db_bytes = (tmp_path / "app.db").read_bytes()
     for secret in ("きょうりゅう", "おばけ", "あしたはえんそく"):
@@ -337,3 +344,81 @@ def test_ai_failure_shows_plain_message(monkeypatch) -> None:
     detail = response.json()["detail"]
     assert "Gemini" not in detail and "401" not in detail
     assert detail == main.FRIENDLY_LISTEN_ERROR
+
+
+def test_tales_shelf_react_and_childs_own_ending(tmp_path: Path, monkeypatch) -> None:
+    service = ProductDataService(
+        database_path=tmp_path / "app.db",
+        media_root=tmp_path / "media",
+        audio_root=tmp_path / "audio",
+    )
+    account_service = AccountService(database_path=tmp_path / "app.db")
+
+    class FakeTaleAI:
+        def tale_react(self, **kwargs):
+            self.react = kwargs
+            return {"reaction": "あかちゃん かも！", "speech": "赤ちゃんかも！"}
+
+        def tale_ending(self, **kwargs):
+            self.ending = kwargs
+            return {
+                "scenes": [{"text": "おにと おどった。", "speech": "鬼と踊った。"}],
+                "next_prompt": "えを かこう。",
+                "ai_mode": "gemini",
+            }
+
+    async def fake_synthesize(text, role, prefix, voice=None):
+        return f"/static/audio/{prefix}-{text}.wav"
+
+    fake_ai = FakeTaleAI()
+    monkeypatch.setattr(main, "product_data_service", service)
+    monkeypatch.setattr(main, "account_service", account_service)
+    monkeypatch.setattr(main, "multimodal_service", fake_ai)
+    monkeypatch.setattr(main, "_synthesize", fake_synthesize)
+    monkeypatch.setattr(main, "COOKIE_SECURE", False)
+    client = TestClient(main.app)
+    client.post("/api/v1/auth/register", json={
+        "email": "tale@example.com", "password": "long-password",
+        "terms_accepted": True, "terms_version": main.BETA_TERMS_VERSION,
+    })
+    consent_id = client.post("/api/v1/consents", json={
+        "guardian_confirmed": True, "policy_version": "test-v1", "purposes": ["絵本生成"],
+    }).json()["consent_id"]
+
+    # 問いかけのある場面（ももを きったら…）だけ受け付ける
+    momo = main.TALES["momotaro"]
+    ask_index = next(i for i, s in enumerate(momo["scenes"]) if "ask" in s)
+    react = client.post("/api/v1/tales/react", json={
+        "consent_id": consent_id, "tale_id": "momotaro", "scene_index": ask_index, "answer": "あかちゃん",
+    })
+    assert react.status_code == 200
+    assert react.json()["speech"] == "赤ちゃんかも！"
+    assert fake_ai.react["question"] == momo["scenes"][ask_index]["ask"]["question"]
+    assert client.post("/api/v1/tales/react", json={
+        "consent_id": consent_id, "tale_id": "momotaro", "scene_index": 0, "answer": "x",
+    }).status_code == 422
+    assert client.post("/api/v1/tales/react", json={
+        "consent_id": consent_id, "tale_id": "nai", "scene_index": 0,
+    }).status_code == 404
+
+    ending = client.post("/api/v1/tales/ending", json={
+        "consent_id": consent_id, "tale_id": "momotaro", "answer": "おにと おどる",
+        "predictions": [{"question": "q", "answer": "あかちゃん"}],
+    })
+    assert ending.status_code == 200
+    assert ending.json()["scenes"] == [{"text": "おにと おどった。", "audio_url": "/static/audio/tale-鬼と踊った。.wav"}]
+    assert fake_ai.ending["setup"] == momo["finale"]["setup"]
+    # 1冊として数える
+    assert client.get("/api/v1/usage/today").json()["books_created"] == 1
+
+
+def test_tales_files_are_complete():
+    import json
+
+    root = Path(main.STATIC_DIR) / "tales"
+    data = json.loads((root / "tales.json").read_text(encoding="utf-8"))
+    assert len(data["tales"]) >= 6
+    for tale in data["tales"]:
+        assert tale["finale"]["question"] and tale["finale"]["speech"] and tale["ending"]
+        for scene in tale["scenes"] + tale["ending"]:
+            assert scene["text"] and scene["speech"] and scene["image"]
