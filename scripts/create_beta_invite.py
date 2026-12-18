@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import sys
 
@@ -37,8 +38,9 @@ def main() -> None:
     parser.add_argument(
         "--database",
         type=Path,
-        default=PROJECT_ROOT / "data" / "app.db",
-        help="Path to the application SQLite database.",
+        # サーバーと同じ場所を使う（Render では APP_DATA_DIR=/var/data）
+        default=Path(os.getenv("APP_DATA_DIR", str(PROJECT_ROOT / "data"))) / "app.db",
+        help="Path to the application SQLite database (default: $APP_DATA_DIR/app.db).",
     )
     args = parser.parse_args()
 

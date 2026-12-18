@@ -62,6 +62,8 @@ Render Shellから次を実行します。
 python scripts/create_beta_invite.py --label family-01 --max-uses 1 --expires-days 14
 ```
 
+サーバーと同じ `APP_DATA_DIR`（`/var/data`）のデータベースに自動で書き込みます。
+
 発行されたコードは対象の保護者だけに送ります。SNSや公開ページには掲載しません。
 
 ## 重要な運用上の注意
