@@ -128,14 +128,16 @@ export async function refreshUsage() {
 
 async function splash() {
   const el = $(".splash");
-  mountTane($(".splash-seed .tane-slot", el));
-  if (store.data.splashSeen) el.classList.add("quick");
+  // ?splash を付けて開くと、いつでも初回と同じ長さで見られる（見た目の確認用）
+  const quick = store.data.splashSeen && !new URLSearchParams(location.search).has("splash");
   show("splash");
-  const wait = sleep(store.data.splashSeen ? 2000 : 3600);
-  const tapped = new Promise((resolve) => el.addEventListener("click", () => { unlockAudio(); resolve(); }, {once: true}));
   const ready = loadSession();
-  await Promise.race([wait, tapped]);
+  await sleep(quick ? 900 : 1600);
+  await ready; // 通信が遅いときは、アイコンを出したまま待つ
   store.save({splashSeen: true});
+  el.classList.add("leaving");
+  await sleep(380);
+  el.classList.remove("leaving");
   return ready;
 }
 

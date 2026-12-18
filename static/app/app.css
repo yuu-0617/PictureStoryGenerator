@@ -52,42 +52,32 @@ img { max-width: 100%; }
 .think-dots i:nth-child(2) { animation-delay: .15s; } .think-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes dot { 0%,60%,100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-10px); opacity: 1; } }
 
-/* ---------- スプラッシュ ---------- */
-.splash {
-  display: grid; place-items: center; background: #fffaf1; cursor: pointer; overflow: hidden;
+/* ---------- スプラッシュ ----------
+   アプリの起動画面の定番の形：真ん中にアイコン、下に小さく作り手（from ○○）。
+   約1.5秒で、アイコンが少しふくらみながら消えて次の画面へ（2026-12-19「アプリっぽくない」） */
+.splash { display: grid; place-items: center; background: #fffaf1; overflow: hidden; }
+.splash-icon {
+  width: 112px; height: 112px; border-radius: 26px; box-shadow: 0 10px 30px #c9895033;
+  opacity: 0; transform: scale(.92); animation: iconIn .5s cubic-bezier(.2,.7,.3,1) .1s forwards;
 }
-.splash-credit {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 14px;
-  font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; letter-spacing: .28em; color: #3d2c22;
-  animation: creditOut .5s ease-in 1.55s forwards;
+@keyframes iconIn { to { opacity: 1; transform: scale(1); } }
+.splash-from {
+  position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 28px); margin: 0;
+  display: grid; justify-items: center; gap: 2px; text-align: center;
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Sans", sans-serif;
+  opacity: 0; animation: fadeIn .5s ease-out .35s forwards;
 }
-.splash-word { font-size: 1.15rem; font-weight: 500; text-transform: lowercase; }
-.splash-word span { display: inline-block; opacity: 0; transform: translateY(10px); filter: blur(4px); animation: letter .6s cubic-bezier(.2,.8,.2,1) forwards; }
-.splash-word span:nth-child(1) { animation-delay: .10s; } .splash-word span:nth-child(2) { animation-delay: .16s; }
-.splash-word span:nth-child(3) { animation-delay: .22s; } .splash-word span:nth-child(4) { animation-delay: .28s; }
-.splash-word span:nth-child(5) { animation-delay: .34s; } .splash-word span:nth-child(6) { animation-delay: .40s; }
-.splash-word span:nth-child(7) { animation-delay: .46s; } .splash-word span:nth-child(8) { animation-delay: .52s; }
-.splash-word span:nth-child(9) { animation-delay: .58s; }
-.splash-line { width: 0; height: 1px; background: #c9a98f; animation: line .7s cubic-bezier(.2,.8,.2,1) .7s forwards; }
-@keyframes letter { to { opacity: 1; transform: none; filter: none; } }
-@keyframes line { to { width: 34px; } }
-@keyframes creditOut { to { opacity: 0; transform: scale(.98); letter-spacing: .4em; } }
-.splash-logo { display: grid; justify-items: center; gap: 6px; opacity: 0; animation: logoIn .01s linear 1.9s forwards; }
-@keyframes logoIn { to { opacity: 1; } }
-.splash-seed { width: 120px; height: 120px; display: grid; place-items: end center; }
-.splash-seed .tane { width: 120px; transform-origin: 50% 100%; transform: scale(.15, .05); animation: sprout .9s cubic-bezier(.3,1.6,.5,1) 1.95s forwards; }
-@keyframes sprout { 0% { transform: scale(.15,.05); } 55% { transform: scale(1.05,1.12); } 100% { transform: scale(1); } }
-.splash-title { margin: 8px 0 0; font-size: 1.9rem; font-weight: 800; letter-spacing: .08em; color: var(--ink); opacity: 0; animation: rise .6s ease-out 2.35s forwards; }
-.splash-sub { margin: 0; font-size: .95rem; color: var(--muted); opacity: 0; animation: rise .6s ease-out 2.55s forwards; }
+.splash-from span { font-size: .78rem; color: #b29a88; }
+.splash-from b { font-size: .95rem; font-weight: 600; letter-spacing: .06em; color: #8a6a55; }
+@keyframes fadeIn { to { opacity: 1; } }
+.splash.leaving { animation: splashOut .38s ease-in forwards; }
+.splash.leaving .splash-icon { animation: iconOut .38s ease-in forwards; opacity: 1; }
+@keyframes splashOut { to { opacity: 0; } }
+@keyframes iconOut { from { transform: scale(1); } to { transform: scale(1.18); } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.splash-skip { position: absolute; bottom: calc(var(--safe-bottom) + 8px); width: 100%; text-align: center; margin: 0; font-size: .8rem; color: #b59a86; opacity: 0; animation: rise .6s ease-out 3s forwards; }
-/* 2回目からは短く */
-.splash.quick .splash-credit { animation-delay: .7s; }
-.splash.quick .splash-word span { animation-duration: .35s; }
-.splash.quick .splash-logo { animation-delay: .95s; }
-.splash.quick .splash-seed .tane { animation-delay: .95s; }
-.splash.quick .splash-title { animation-delay: 1.2s; }
-.splash.quick .splash-sub { animation-delay: 1.3s; }
+/* スプラッシュのあとの子どものホームは、ふわっと出す */
+.home:not([hidden]) .home-hello, .home:not([hidden]) .home-actions { animation: rise .45s ease-out backwards; }
+.home:not([hidden]) .home-actions { animation-delay: .08s; }
 
 /* ---------- 保護者の画面 ---------- */
 .parent-screen {
