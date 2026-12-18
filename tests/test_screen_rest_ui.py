@@ -58,5 +58,21 @@ def test_talk_screen_for_little_kids():
         assert f"setTane({state})" in html
     assert "/api/v1/chat/turn" in html
     voice_dir = Path(__file__).resolve().parents[1] / "static" / "voice"
-    for key in ("ack-1", "ack-2", "ack-3", "ack-4", "look", "make", "again"):
+    for key in ("ack-1", "ack-2", "ack-3", "ack-4", "look", "make", "again",
+                "kakunin", "nagaku", "hajimari", "oshimai", "tsuzuki", "hyoshigi"):
         assert (voice_dir / f"{key}.wav").stat().st_size > 1000
+
+
+def test_push_to_talk_confirm_and_kamishibai():
+    html = (Path(__file__).resolve().parents[1] / "static" / "demo.html").read_text(encoding="utf-8")
+    # 押しているあいだだけ聞く（自動で聞き始めない）
+    assert 'id="hold-mic"' in html
+    assert "onpointerdown" in html and "onpointerup" in html
+    assert "getFloatTimeDomainData" not in html
+    # 聞き取った言葉を確かめる
+    assert 'id="confirm-yes"' in html and 'id="confirm-no"' in html
+    # 紙芝居: 自動で進み、絵の要素へ寄り、横へ引き抜く
+    assert 'id="kami-overlay"' in html
+    assert "translateX(-112%)" in html
+    assert "/api/v1/story/prepare-endings" in html
+    assert "focus_labels" in html
