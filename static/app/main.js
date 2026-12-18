@@ -25,14 +25,14 @@ function renderChildForm(root) {
   const c = store.data.child;
   root.dataset.uid ||= Math.random().toString(36).slice(2); // 2つの入力欄で年齢の選択が混ざらないように
   root.innerHTML = `
-    <label>よびな<input data-f="name" type="text" maxlength="20" placeholder="例：はる（本名でなくてOK）"></label>
-    <label>なんさい？</label>
+    <label>呼び名<input data-f="name" type="text" maxlength="20" placeholder="例：はる（本名でなくても構いません）"></label>
+    <label>年齢</label>
     <fieldset class="age-chips" aria-label="年齢">
-      ${[["", "ひみつ"], ["2", "2さい"], ["3", "3さい"], ["4", "4さい"], ["5", "5さい"], ["6", "6さい"], ["7", "7さい〜"]]
+      ${[["", "答えない"], ["2", "2歳"], ["3", "3歳"], ["4", "4歳"], ["5", "5歳"], ["6", "6歳"], ["7", "7歳以上"]]
         .map(([v, t]) => `<label><input type="radio" name="age-${root.dataset.uid}" value="${v}"><span>${t}</span></label>`).join("")}
     </fieldset>
-    <label>すきなもの <small>（なくてもOK）</small><input data-f="likes" type="text" maxlength="60" placeholder="例：でんしゃ、きょうりゅう"></label>
-    <label>お話に出さないでほしいもの <small>（なくてもOK）</small><input data-f="avoid" type="text" maxlength="60" placeholder="例：おばけ、くらいところ"></label>`;
+    <label>好きなもの <small>（任意）</small><input data-f="likes" type="text" maxlength="60" placeholder="例：電車、恐竜"></label>
+    <label>お話に出してほしくないもの <small>（任意）</small><input data-f="avoid" type="text" maxlength="60" placeholder="例：おばけ、暗い場所"></label>`;
   $("[data-f=name]", root).value = c.name || "";
   $("[data-f=likes]", root).value = c.likes || "";
   $("[data-f=avoid]", root).value = c.avoid || "";
@@ -181,9 +181,9 @@ function startSetup(loggedIn) {
 
 let registerMode = true;
 function paintAccountMode() {
-  $("#account-title").textContent = registerMode ? "新しく登録する" : "ログイン";
+  $("#account-title").textContent = registerMode ? "アカウント登録" : "ログイン";
   $("#acc-submit").textContent = registerMode ? "登録する" : "ログインする";
-  $("#acc-toggle").textContent = registerMode ? "登録ずみの方は、ログイン" : "はじめての方は、登録";
+  $("#acc-toggle").textContent = registerMode ? "登録済みの方はログイン" : "初めての方は新規登録";
   $("#acc-invite-wrap").hidden = !registerMode || !session.beta?.invite_required;
   $("#acc-terms-wrap").hidden = !registerMode;
   $("#acc-password").autocomplete = registerMode ? "new-password" : "current-password";
@@ -230,7 +230,7 @@ export async function giveConsent() {
 
 async function submitConsent() {
   const out = $("#consent-status");
-  if (!$("#consent-check").checked) return status(out, "内容を読んで、チェックを入れてください", true);
+  if (!$("#consent-check").checked) return status(out, "内容をご確認のうえ、チェックを入れてください", true);
   try {
     await giveConsent();
     nextStep();
@@ -241,19 +241,19 @@ async function submitConsent() {
 
 function startPinSetup() {
   let first = "";
-  $("#pin-setup-title").textContent = "設定を開く番号（4けた）";
+  $("#pin-setup-title").textContent = "暗証番号の設定";
   status($("#pin-setup-status"), "");
   const pad = pinPad($("#pin-setup-pad"), $("#pin-setup-dots"), async (pin) => {
     if (!first) {
       first = pin;
-      $("#pin-setup-title").textContent = "もう一度、同じ番号を";
+      $("#pin-setup-title").textContent = "確認のため、もう一度入力してください";
       return;
     }
     if (pin !== first) {
       first = "";
       pad.shake();
-      $("#pin-setup-title").textContent = "設定を開く番号（4けた）";
-      return status($("#pin-setup-status"), "番号がちがいました。はじめから入れてください", true);
+      $("#pin-setup-title").textContent = "暗証番号の設定";
+      return status($("#pin-setup-status"), "番号が一致しませんでした。最初から入力してください", true);
     }
     await setPin(pin);
     if (pinChangeReturn) {
@@ -305,7 +305,7 @@ function openPinGate() {
       openParent();
     } else {
       pad.shake();
-      status($("#pin-status"), "番号がちがいます", true);
+      status($("#pin-status"), "暗証番号が違います", true);
     }
   });
 }
@@ -320,7 +320,7 @@ async function resetPinWithPassword() {
     show("setup");
     goStep("pin");
   } catch {
-    status($("#pin-status"), "パスワードがちがいます", true);
+    status($("#pin-status"), "パスワードが違います", true);
   }
 }
 
@@ -343,8 +343,8 @@ function openParent(tab = "child") {
   $("#acc-current").textContent = session.guardian?.email || "";
   const u = session.usage || {};
   $("#usage-now").innerHTML = `
-    <div>きょう作った紙芝居<b>${u.books_created ?? 0} / ${u.daily_book_limit ?? "-"}冊</b></div>
-    <div>きょう画面を見た時間<b>${Math.round((u.screen_seconds ?? 0) / 60)} / ${u.daily_screen_minutes ?? "-"}分</b></div>`;
+    <div>今日作った紙芝居<b>${u.books_created ?? 0} / ${u.daily_book_limit ?? "-"}冊</b></div>
+    <div>今日の利用時間<b>${Math.round((u.screen_seconds ?? 0) / 60)} / ${u.daily_screen_minutes ?? "-"}分</b></div>`;
   ["#child-status", "#rules-status", "#account-status"].forEach((id) => status($(id), ""));
   selectTab(tab);
   show("parent");
@@ -370,12 +370,12 @@ async function saveRules() {
 }
 
 async function deleteData() {
-  if (!store.data.consentId) return status($("#account-status"), "消すものはありません");
-  if (!confirm("保存した写真と紙芝居を、すべて消します。元には戻せません。")) return;
+  if (!store.data.consentId) return status($("#account-status"), "削除するデータはありません");
+  if (!confirm("保存した写真と紙芝居をすべて削除します。元に戻すことはできません。")) return;
   try {
     await api(`/api/v1/consents/${encodeURIComponent(store.data.consentId)}`, {method: "DELETE"});
     store.save({consentId: ""});
-    status($("#account-status"), "消しました。次に使うときは、もう一度同意をお願いします");
+    status($("#account-status"), "削除しました。次回のご利用時に、改めて同意をお願いします");
   } catch (error) {
     status($("#account-status"), error.message, true);
   }
@@ -384,7 +384,7 @@ async function deleteData() {
 async function deleteAccount() {
   const password = prompt("確認のため、パスワードを入れてください");
   if (!password) return;
-  if (!confirm("アカウントと、写真・紙芝居をすべて消します。元には戻せません。")) return;
+  if (!confirm("アカウントと、写真・紙芝居をすべて削除します。元に戻すことはできません。")) return;
   try {
     await api("/api/v1/auth/account", {method: "DELETE", json: {password}});
     store.reset();

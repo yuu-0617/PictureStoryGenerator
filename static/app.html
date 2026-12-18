@@ -77,16 +77,16 @@
 
     <div class="step letter" data-step="welcome">
       <h1>はじめまして</h1>
-      <p>えほんのたねは、お子さんが描いた絵を見ながら、キャラクターとおしゃべりして、その子だけの紙芝居をつくるアプリです。</p>
-      <p>一回に一冊。読み終わったら、画面を置いて遊びに戻れるように作りました。広告も課金もありません。</p>
-      <p>はじめに、おうちの方だけで3分ほど準備をお願いします。そのあとは、お子さんの画面から始まります。</p>
+      <p>えほんのたねは、お子さんが描いた絵を見ながらキャラクターと会話し、その子だけの紙芝居を作るアプリです。</p>
+      <p>1回に1冊。読み終えたら画面を置いて、遊びに戻れるように作りました。広告や課金はありません。</p>
+      <p>最初に、保護者の方だけで3分ほど準備をお願いします。次回からは、お子さん向けの画面から始まります。</p>
       <p class="sign">Yuu-works</p>
-      <button class="primary wide" data-next>準備をはじめる</button>
+      <button class="primary wide" data-next>準備を始める</button>
     </div>
 
     <div class="step" data-step="account" hidden>
-      <h1 id="account-title">アカウントをつくる</h1>
-      <p class="lead">いまは、お声がけしたご家庭だけで試してもらっています。</p>
+      <h1 id="account-title">アカウント登録</h1>
+      <p class="lead">現在は、ご招待したご家庭限定のお試し版です。</p>
       <label>メールアドレス<input id="acc-email" type="email" autocomplete="email" inputmode="email"></label>
       <label>パスワード（10文字以上）<input id="acc-password" type="password" autocomplete="new-password" minlength="10"></label>
       <label id="acc-invite-wrap">招待コード<input id="acc-invite" type="text" autocomplete="one-time-code" autocapitalize="characters"></label>
@@ -98,31 +98,31 @@
     </div>
 
     <div class="step" data-step="consent" hidden>
-      <h1>絵と声のあつかい</h1>
-      <p class="lead">お話をつくるために、撮った絵の写真、お子さんの声（文字にするため）、「お子さんのこと」に書いた内容を、Google の AI（Gemini）に送ります。</p>
-      <p class="lead">録音した声そのものは残しません。できた紙芝居と写真は見返せるように保存し、設定からいつでも消せます。</p>
-      <label class="check"><input id="consent-check" type="checkbox"><span>保護者として、これに同意します。</span></label>
+      <h1>絵と声の取り扱い</h1>
+      <p class="lead">お話を作るために、撮影した絵の写真、お子さんの声（文字に変換するため）、「お子さんのこと」に入力した内容を、Google の AI（Gemini）に送信します。</p>
+      <p class="lead">録音した音声そのものは保存しません。完成した紙芝居と写真は見返せるよう保存し、設定からいつでも削除できます。</p>
+      <label class="check"><input id="consent-check" type="checkbox"><span>保護者として、上記に同意します。</span></label>
       <p class="status" id="consent-status" role="status"></p>
       <button class="primary wide" id="consent-submit">同意して次へ</button>
     </div>
 
     <div class="step" data-step="child" hidden>
       <h1>お子さんのこと</h1>
-      <p class="lead">お話に少しずつ混ぜます。書いたことはこの端末の中にだけ残ります。空欄でもかまいません。</p>
+      <p class="lead">お話づくりの参考にします。入力内容はこの端末内にのみ保存されます。空欄のままでも構いません。</p>
       <div class="child-form" data-child-form></div>
       <button class="primary wide" data-next>次へ</button>
     </div>
 
     <div class="step" data-step="voice" hidden>
       <h1>キャラクターの声</h1>
-      <p class="lead">押すと、その声であいさつします。あとから設定で変えられます。</p>
+      <p class="lead">選ぶと、その声で試聴できます。後から設定で変更できます。</p>
       <div class="voice-pick" data-voice-pick></div>
       <button class="primary wide" data-next>次へ</button>
     </div>
 
     <div class="step" data-step="pin" hidden>
-      <h1 id="pin-setup-title">設定をひらく番号</h1>
-      <p class="lead">お子さんが設定をさわらないための、4けたの番号です。忘れたら、パスワードで決め直せます。</p>
+      <h1 id="pin-setup-title">暗証番号の設定</h1>
+      <p class="lead">お子さんが設定を変更しないための、4桁の番号です。忘れた場合は、パスワードで再設定できます。</p>
       <div class="pin-dots" id="pin-setup-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div class="pin-pad" id="pin-setup-pad"></div>
       <p class="status" id="pin-setup-status" role="status"></p>
@@ -130,8 +130,8 @@
 
     <div class="step" data-step="done" hidden>
       <div class="done-art"><div class="tane-slot"></div></div>
-      <h1>準備ができました</h1>
-      <p class="lead">ここからは、お子さんにわたしてください。<br>設定は、右上の小さな鍵から番号でひらけます。</p>
+      <h1>準備が完了しました</h1>
+      <p class="lead">ここからは、お子さんに渡してください。<br>設定は、右上の鍵のボタンから暗証番号で開けます。</p>
       <button class="primary wide" id="setup-finish">お子さんの画面へ</button>
     </div>
   </section>
@@ -258,9 +258,9 @@
 
   <!-- ===== 暗証番号（保護者） ===== -->
   <section class="screen parent-screen pin-gate" data-screen="pin" hidden>
-    <button class="link back" id="pin-cancel">← もどる</button>
-    <h1>おうちの方へ</h1>
-    <p class="lead">設定を開く番号を入れてください</p>
+    <button class="link back" id="pin-cancel">← 戻る</button>
+    <h1>保護者の方へ</h1>
+    <p class="lead">暗証番号を入力してください</p>
     <div class="pin-dots" id="pin-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div class="pin-pad" id="pin-pad"></div>
     <p class="status" id="pin-status" role="status"></p>
@@ -278,15 +278,15 @@
       <button class="primary" id="parent-close">お子さんの画面へ</button>
     </div>
     <nav class="tabs" role="tablist">
-      <button role="tab" data-tab="child" aria-selected="true">この子</button>
+      <button role="tab" data-tab="child" aria-selected="true">お子さん</button>
       <button role="tab" data-tab="voice">声</button>
       <button role="tab" data-tab="rules">ルール</button>
       <button role="tab" data-tab="account">アカウント</button>
     </nav>
     <div class="tab" data-panel="child">
       <div class="child-form" data-child-form></div>
-      <label>きょうのひとこと <small>（次のお話に、そっと入ります）</small>
-        <input id="today-note" type="text" maxlength="60" placeholder="例：あしたは えんそく"></label>
+      <label>今日のひとこと <small>（次のお話にさりげなく入ります）</small>
+        <input id="today-note" type="text" maxlength="60" placeholder="例：明日は遠足"></label>
       <button class="primary wide" id="child-save">保存する</button>
       <p class="status" id="child-status" role="status"></p>
     </div>
@@ -304,7 +304,7 @@
         <label><input type="radio" name="mode" value="day"><span>いつも昼</span></label>
         <label><input type="radio" name="mode" value="bedtime"><span>いつも寝る前</span></label>
       </fieldset>
-      <p class="note">寝る前は、画面を伏せて声だけで1冊聞いて終わります。</p>
+      <p class="note">寝る前モードでは、画面を伏せて音声だけで1冊聞いて終わります。</p>
       <button class="primary wide" id="rules-save">保存する</button>
       <p class="status" id="rules-status" role="status"></p>
       <button class="secondary wide" id="pin-change">暗証番号を変える</button>
@@ -316,8 +316,8 @@
       <a class="secondary wide" href="/static/terms.html" target="_blank" rel="noopener">利用規約</a>
       <button class="secondary wide" id="logout">ログアウト</button>
       <hr>
-      <button class="danger wide" id="delete-data">保存した写真と紙芝居を すべて消す</button>
-      <button class="danger wide" id="delete-account">アカウントを消す</button>
+      <button class="danger wide" id="delete-data">保存した写真と紙芝居をすべて削除</button>
+      <button class="danger wide" id="delete-account">アカウントを削除</button>
       <p class="status" id="account-status" role="status"></p>
     </div>
   </section>
