@@ -134,12 +134,32 @@ export async function synthesize(text) {
 const listeners = {};
 export let currentScreen = "";
 
+// 画面の深さ。深い方へ進むときは右から滑ってきて、戻るときは左から（アプリの画面遷移と同じ）
+const DEPTH = {splash: 0, setup: 1, home: 1, enough: 1, "confirm-pic": 2, shelf: 2, pin: 2,
+  talk: 3, kami: 3, rest: 3, parent: 3};
+
 export function show(name) {
+  const from = currentScreen;
+  const leaving = from && from !== name ? $(`.screen[data-screen="${from}"]`) : null;
   $$(".screen").forEach((el) => {
     const on = el.dataset.screen === name;
-    el.hidden = !on;
+    if (el !== leaving) el.hidden = !on;
     el.setAttribute("aria-hidden", on ? "false" : "true");
   });
+  const entering = $(`.screen[data-screen="${name}"]`);
+  if (leaving && entering) {
+    const kind = from === "splash" ? "fade" : (DEPTH[name] ?? 1) >= (DEPTH[from] ?? 1) ? "push" : "pop";
+    entering.classList.remove("enter-push", "enter-pop", "enter-fade");
+    leaving.classList.remove("leave-push", "leave-pop", "leave-fade");
+    void entering.offsetWidth;
+    entering.classList.add(`enter-${kind}`);
+    leaving.classList.add(`leave-${kind}`);
+    setTimeout(() => {
+      leaving.classList.remove(`leave-${kind}`);
+      if (currentScreen !== leaving.dataset.screen) leaving.hidden = true;
+      entering.classList.remove(`enter-${kind}`);
+    }, 340);
+  }
   currentScreen = name;
   (listeners[name] || []).forEach((fn) => fn());
   document.dispatchEvent(new CustomEvent("screen", {detail: name}));

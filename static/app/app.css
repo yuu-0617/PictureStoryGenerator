@@ -344,3 +344,39 @@ hr { border: 0; border-top: 1px solid #eadccf; margin: 24px 0 8px; }
   .talk-stage .tane-slot { width: min(26vh, 130px); }
   .hold-mic { width: 104px; height: 104px; font-size: 2.2rem; }
 }
+
+
+/* ---------- アプリらしさ（2026-12-19「ウェブっぽく見える」） ----------
+   画面の切り替えに動きを付け、押した手ごたえを出し、ウェブ特有の動き（文字選択・2回タップの拡大・
+   引っぱると伸びる）を止める */
+html { -webkit-text-size-adjust: 100%; }
+html, body { overscroll-behavior: none; touch-action: manipulation; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+img, svg { -webkit-user-drag: none; }
+.screen { overscroll-behavior: contain; background-clip: padding-box; }
+.enter-push { animation: enterPush .32s cubic-bezier(.2,.8,.25,1) both; z-index: 2; }
+.leave-push { animation: leavePush .32s cubic-bezier(.2,.8,.25,1) both; z-index: 1; pointer-events: none; }
+.enter-pop { animation: enterPop .32s cubic-bezier(.2,.8,.25,1) both; z-index: 1; }
+.leave-pop { animation: leavePop .32s cubic-bezier(.2,.8,.25,1) both; z-index: 2; pointer-events: none; }
+.enter-fade { animation: enterFade .35s ease-out both; z-index: 1; }
+.leave-fade { z-index: 2; pointer-events: none; animation: none; opacity: 0; transition: opacity .3s; }
+@keyframes enterPush { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes leavePush { from { transform: none; filter: brightness(1); } to { transform: translateX(-28%); filter: brightness(.92); } }
+@keyframes enterPop { from { transform: translateX(-28%); filter: brightness(.92); } to { transform: none; filter: brightness(1); } }
+@keyframes leavePop { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes enterFade { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: none; } }
+.enter-push, .leave-pop { box-shadow: -8px 0 24px #0000001a; }
+/* 押した手ごたえ */
+.round-btn, .gear, .helper-row button, .primary, .secondary, .danger, .voice-card, .tabs button,
+.end-row button, .kami-choices button, .yes-no button, .pin-pad button, .undo-btn, .link, .rest-play, .age-chips span, .segmented span {
+  transition: transform .12s ease, filter .12s ease;
+}
+.round-btn:active, .gear:active, .helper-row button:active, .primary:active, .secondary:active, .danger:active,
+.voice-card:active, .tabs button:active, .end-row button:active, .kami-choices button:active, .yes-no button:active,
+.pin-pad button:active, .undo-btn:active, .link:active, .rest-play:active, .age-chips label:active span, .segmented label:active span {
+  transform: scale(.95); filter: brightness(.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .enter-push, .leave-push, .enter-pop, .leave-pop, .enter-fade { animation: none; }
+}

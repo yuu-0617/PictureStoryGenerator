@@ -137,8 +137,7 @@ async function splash() {
   await ready; // 通信が遅いときは、アイコンを出したまま待つ
   store.save({splashSeen: true});
   el.classList.add("leaving");
-  await sleep(380);
-  el.classList.remove("leaving");
+  await sleep(380); // "leaving" は付けたまま（外すと一瞬もとの濃さに戻ってちらつく）
   return ready;
 }
 
