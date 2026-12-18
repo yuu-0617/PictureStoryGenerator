@@ -87,7 +87,7 @@ function handleError(error, id) {
 async function run(id) {
   try {
     if (!store.data.consentId) return needConsentAgain();
-    aiSays("わあ、すてきな え！ よーく みてみるね。");
+    aiSays("どれどれ。よーく みせてね。");
     setTane("talking");
     const looking = play(filler("look")).then(() => alive(id) && setTane("thinking"));
     const form = new FormData();
@@ -171,7 +171,7 @@ async function run(id) {
 }
 
 async function makeStory(id) {
-  aiSays("よーし、えほんに するね。 ちょっと まっててね。");
+  aiSays("よし、えほんに しちゃおう。ちょっと まっててね。");
   setTane("talking");
   const waiting = play(filler("make")).then(() => alive(id) && setTane("thinking"));
   const bedtime = isBedtime(session.settings);

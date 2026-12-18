@@ -75,23 +75,18 @@
   <section class="screen parent-screen setup" data-screen="setup" hidden>
     <div class="setup-progress" aria-hidden="true"><span></span></div>
 
-    <div class="step" data-step="welcome">
-      <p class="eyebrow">おうちの方へ</p>
-      <h1>はじめに、3分ほど<br>準備をお願いします</h1>
-      <p class="lead">お子さんの絵を見て、キャラクターが話しかけます。お子さんの答えから紙芝居ができ、声で読み聞かせます。</p>
-      <ul class="promise">
-        <li><b>1回1冊でおしまい</b>勝手に次が始まりません</li>
-        <li><b>広告なし</b>課金やほかのアプリへ誘いません</li>
-        <li><b>最後は画面を置いて</b>絵を描く・お話しするなど、手と口を動かす遊びで終わります</li>
-      </ul>
-      <p class="note">準備が終わったら、そのあとはお子さんが触る画面から始まります。設定は、あとで決める暗証番号で開きます。</p>
-      <button class="primary wide" data-next>はじめる</button>
+    <div class="step letter" data-step="welcome">
+      <h1>はじめまして</h1>
+      <p>えほんのたねは、お子さんが描いた絵を見ながら、キャラクターとおしゃべりして、その子だけの紙芝居をつくるアプリです。</p>
+      <p>一回に一冊。読み終わったら、画面を置いて遊びに戻れるように作りました。広告も課金もありません。</p>
+      <p>はじめに、おうちの方だけで3分ほど準備をお願いします。そのあとは、お子さんの画面から始まります。</p>
+      <p class="sign">Yuu-works</p>
+      <button class="primary wide" data-next>準備をはじめる</button>
     </div>
 
     <div class="step" data-step="account" hidden>
-      <p class="eyebrow">1 / 5　アカウント</p>
-      <h1 id="account-title">新しく登録する</h1>
-      <p class="lead">いまは、ご招待したご家庭だけのお試し版です。</p>
+      <h1 id="account-title">アカウントをつくる</h1>
+      <p class="lead">いまは、お声がけしたご家庭だけで試してもらっています。</p>
       <label>メールアドレス<input id="acc-email" type="email" autocomplete="email" inputmode="email"></label>
       <label>パスワード（10文字以上）<input id="acc-password" type="password" autocomplete="new-password" minlength="10"></label>
       <label id="acc-invite-wrap">招待コード<input id="acc-invite" type="text" autocomplete="one-time-code" autocapitalize="characters"></label>
@@ -103,42 +98,31 @@
     </div>
 
     <div class="step" data-step="consent" hidden>
-      <p class="eyebrow">2 / 5　同意</p>
-      <h1>お子さんの絵と声について</h1>
-      <div class="card">
-        <p>お話を作るために、次のものを AI（Google Gemini）に送ります。</p>
-        <ul class="plain">
-          <li>撮った絵の写真</li>
-          <li>お子さんの声（文字にするため）</li>
-          <li>「この子のこと」に入れた内容（お話づくりのときだけ）</li>
-        </ul>
-        <p>できた紙芝居と写真は、あとで見返せるよう保存します。<b>録音した声そのものは保存しません。</b>保存したものは、設定からいつでも消せます。</p>
-      </div>
-      <label class="check"><input id="consent-check" type="checkbox"><span>私はこの子の保護者で、上のことに同意します。</span></label>
+      <h1>絵と声のあつかい</h1>
+      <p class="lead">お話をつくるために、撮った絵の写真、お子さんの声（文字にするため）、「お子さんのこと」に書いた内容を、Google の AI（Gemini）に送ります。</p>
+      <p class="lead">録音した声そのものは残しません。できた紙芝居と写真は見返せるように保存し、設定からいつでも消せます。</p>
+      <label class="check"><input id="consent-check" type="checkbox"><span>保護者として、これに同意します。</span></label>
       <p class="status" id="consent-status" role="status"></p>
       <button class="primary wide" id="consent-submit">同意して次へ</button>
     </div>
 
     <div class="step" data-step="child" hidden>
-      <p class="eyebrow">3 / 5　この子のこと</p>
-      <h1>お子さんに合わせます</h1>
-      <p class="lead">全部なくても大丈夫です。🔒 この端末にだけ保存し、お話を作るときだけ AI に送ります。</p>
+      <h1>お子さんのこと</h1>
+      <p class="lead">お話に少しずつ混ぜます。書いたことはこの端末の中にだけ残ります。空欄でもかまいません。</p>
       <div class="child-form" data-child-form></div>
       <button class="primary wide" data-next>次へ</button>
     </div>
 
     <div class="step" data-step="voice" hidden>
-      <p class="eyebrow">4 / 5　キャラクターの声</p>
-      <h1>どちらの声にしますか？</h1>
-      <p class="lead">▶ で聞けます。あとで設定から変えられます。</p>
+      <h1>キャラクターの声</h1>
+      <p class="lead">押すと、その声であいさつします。あとから設定で変えられます。</p>
       <div class="voice-pick" data-voice-pick></div>
       <button class="primary wide" data-next>次へ</button>
     </div>
 
     <div class="step" data-step="pin" hidden>
-      <p class="eyebrow">5 / 5　暗証番号</p>
-      <h1 id="pin-setup-title">設定を開く番号（4けた）</h1>
-      <p class="lead">お子さんが設定を開けないようにするための番号です。忘れたときは、パスワードで決め直せます。</p>
+      <h1 id="pin-setup-title">設定をひらく番号</h1>
+      <p class="lead">お子さんが設定をさわらないための、4けたの番号です。忘れたら、パスワードで決め直せます。</p>
       <div class="pin-dots" id="pin-setup-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div class="pin-pad" id="pin-setup-pad"></div>
       <p class="status" id="pin-setup-status" role="status"></p>
@@ -146,15 +130,15 @@
 
     <div class="step" data-step="done" hidden>
       <div class="done-art"><div class="tane-slot"></div></div>
-      <h1>じゅんび できました</h1>
-      <p class="lead">スマホを、お子さんに わたしてください。<br>設定は、右上の ⚙ から番号で開けます。</p>
+      <h1>準備ができました</h1>
+      <p class="lead">ここからは、お子さんにわたしてください。<br>設定は、右上の小さな鍵から番号でひらけます。</p>
       <button class="primary wide" id="setup-finish">お子さんの画面へ</button>
     </div>
   </section>
 
   <!-- ===== 子どものホーム ===== -->
   <section class="screen kid home" data-screen="home" hidden>
-    <button class="gear" id="open-parent" aria-label="おうちの人の せってい">⚙</button>
+    <button class="gear" id="open-parent" aria-label="おうちの人の せってい"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="11" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M17 16 L28 16 M24 16 L24 21 M28 16 L28 20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
     <div class="home-sky" aria-hidden="true"><span class="cloud c1"></span><span class="cloud c2"></span><span class="moon"></span><span class="star s1"></span><span class="star s2"></span><span class="star s3"></span></div>
     <div class="home-hello">
       <div class="tane-slot" id="home-tane"></div>
@@ -162,12 +146,12 @@
     </div>
     <div class="home-actions">
       <label class="big-btn orange" id="pick-picture">
-        <span class="big-icon" aria-hidden="true">🖍️</span>
+        <svg class="ico" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 50 L42 14 Q45 10 49 13 L52 16 Q55 19 52 23 L24 58 Z" fill="#fff4e0" stroke="#3f2d23" stroke-width="3.2" stroke-linejoin="round"/><path d="M14 50 L24 58 L9 61 Z" fill="#e8683a" stroke="#3f2d23" stroke-width="3.2" stroke-linejoin="round"/><path d="M33 26 L43 34 M29 31 L39 39" stroke="#e8683a" stroke-width="3.5" stroke-linecap="round"/></svg>
         <span>えを みせて</span>
         <input id="picture-input" type="file" accept="image/*" hidden>
       </label>
       <button class="big-btn green" id="open-shelf">
-        <span class="big-icon" aria-hidden="true">📚</span>
+        <svg class="ico" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 18 Q20 11 7 14 L7 50 Q20 47 32 54 Z" fill="#fff4e0" stroke="#3f2d23" stroke-width="3.2" stroke-linejoin="round"/><path d="M32 18 Q44 11 57 14 L57 50 Q44 47 32 54 Z" fill="#fffaf0" stroke="#3f2d23" stroke-width="3.2" stroke-linejoin="round"/><path d="M13 24 Q20 22 26 25 M13 31 Q20 29 26 32 M38 25 Q44 22 51 24" stroke="#3f2d23" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="45" cy="35" r="5" fill="#f4c95d" stroke="#3f2d23" stroke-width="2.4"/></svg>
         <span>おはなしの たな</span>
       </button>
     </div>
@@ -179,8 +163,8 @@
     <div class="photo-frame"><img id="confirm-img" alt="えらんだ え"></div>
     <p class="kid-q">この えで いい？</p>
     <div class="yes-no">
-      <button class="yes" id="pic-yes">⭕ うん</button>
-      <button class="no" id="pic-no">✖ ちがう</button>
+      <button class="yes" id="pic-yes"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10" fill="none" stroke="currentColor" stroke-width="4"/></svg>うん</button>
+      <button class="no" id="pic-no"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 8 L24 24 M24 8 L8 24" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>ちがう</button>
     </div>
   </section>
 
@@ -197,8 +181,8 @@
       <div class="child-bubble" id="child-bubble" aria-live="polite"></div>
     </div>
     <div class="talk-bottom">
-      <button class="undo-btn" id="talk-undo" hidden>✖ ちがうよ</button>
-      <button class="hold-mic" id="talk-mic" aria-label="おしているあいだ、こえを きくよ">🎤<small>おして はなす</small></button>
+      <button class="undo-btn" id="talk-undo" hidden><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 8 L24 24 M24 8 L8 24" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>ちがうよ</button>
+      <button class="hold-mic" id="talk-mic" aria-label="おしているあいだ、こえを きくよ"><svg class="ico mic" viewBox="0 0 64 64" aria-hidden="true"><rect x="22" y="8" width="20" height="32" rx="10" fill="#fffaf0" stroke="#3f2d23" stroke-width="3.4"/><path d="M14 30 Q14 48 32 48 Q50 48 50 30" fill="none" stroke="#3f2d23" stroke-width="3.4" stroke-linecap="round"/><path d="M32 48 L32 57 M23 58 L41 58" stroke="#3f2d23" stroke-width="3.4" stroke-linecap="round"/></svg><small>おして はなす</small></button>
       <div class="type-row" id="talk-type" hidden>
         <input id="talk-type-input" type="text" maxlength="100" placeholder="おうちの人が もじで いれる">
         <button id="talk-type-send">おくる</button>
@@ -228,7 +212,7 @@
       <div class="tane-slot small" id="kami-tane"></div>
       <div class="kami-ask-side">
         <div class="child-bubble" id="kami-child"></div>
-        <button class="hold-mic small" id="kami-mic" aria-label="おしているあいだ、こえを きくよ">🎤<small>おして はなす</small></button>
+        <button class="hold-mic small" id="kami-mic" aria-label="おしているあいだ、こえを きくよ"><svg class="ico mic" viewBox="0 0 64 64" aria-hidden="true"><rect x="22" y="8" width="20" height="32" rx="10" fill="#fffaf0" stroke="#3f2d23" stroke-width="3.4"/><path d="M14 30 Q14 48 32 48 Q50 48 50 30" fill="none" stroke="#3f2d23" stroke-width="3.4" stroke-linecap="round"/><path d="M32 48 L32 57 M23 58 L41 58" stroke="#3f2d23" stroke-width="3.4" stroke-linecap="round"/></svg><small>おして はなす</small></button>
       </div>
     </div>
     <div class="kami-choices" id="kami-choices" hidden></div>

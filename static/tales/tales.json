@@ -26,8 +26,8 @@
          "speech": "桃太郎はすくすく大きくなりました。ある日、「鬼が村を困らせている」と聞きました。桃太郎はきびだんごを持って、鬼ヶ島へ出かけました。",
          "image": "Momotaro, now a cheerful small boy with a peach headband and a little peach flag, waves goodbye to the old couple as he sets off on a path, a small pouch of dumplings at his waist.",
          "ask": {"question": "ももたろうの なかまに なるのは、だれだと おもう？", "speech": "桃太郎の仲間になるのは、誰だと思う？"}},
-        {"text": "とちゅうで、いぬと さると きじに あいました。「きびだんごを ひとつ ください。おともします」 みんなで なかよく すすみます。",
-         "speech": "途中で、犬と猿とキジに会いました。「きびだんごを一つください。お供します」。みんなで仲良く進みます。",
+        {"text": "とちゅうで、いぬと さると きじに あいました。「きびだんごを ひとつ ください。おともします」 もぐもぐ たべて、よにんで ずんずん すすみます。",
+         "speech": "途中で、犬と猿ときじに会いました。「きびだんごを一つください。お供します」。もぐもぐ食べて、四人でずんずん進みます。",
          "image": "Momotaro walking happily along a country road with a white dog, a brown monkey and a colorful pheasant, sharing round dumplings."},
         {"text": "うみを ふねで わたって、とうとう おにがしまに つきました。",
          "speech": "海を船で渡って、とうとう鬼ヶ島に着きました。",
@@ -37,8 +37,8 @@
                  "speech": "ここから先は、君が考えるお話！鬼ヶ島で、桃太郎たちはどうすると思う？",
                  "setup": "桃太郎と犬・猿・キジが鬼ヶ島に着いた。鬼は村を困らせていた。"},
       "ending": [
-        {"text": "おにたちは「もう わるいことは しません。ごめんなさい」と あやまりました。ももたろうたちは むらへ かえり、みんなで なかよく くらしました。",
-         "speech": "鬼たちは「もう悪いことはしません。ごめんなさい」と謝りました。桃太郎たちは村へ帰り、みんなで仲良く暮らしました。",
+        {"text": "おにたちは「もう わるいことは しません。ごめんなさい」と あやまりました。ももたろうたちは たからものを くるまに つんで、えんやら えんやら、むらへ かえりました。",
+         "speech": "鬼たちは「もう悪いことはしません。ごめんなさい」と謝りました。桃太郎たちは宝物を車に積んで、えんやら、えんやら、村へ帰りました。",
          "image": "Silly round oni bowing and apologizing politely to Momotaro and his animal friends; then everyone smiling together; gentle and friendly, no fighting."}
       ]
     },
@@ -67,8 +67,8 @@
                  "speech": "ここから先は、君のお話！うさぎが目を覚ましたら、どうなると思う？",
                  "setup": "かけっこの途中、うさぎは油断して眠ってしまい、かめは休まず進んで、うさぎを追い越した。"},
       "ending": [
-        {"text": "うさぎが めを さますと、かめは もう やまの うえ。「やすまずに すすむって すごいね」 うさぎは かめに はくしゅを おくりました。",
-         "speech": "うさぎが目を覚ますと、かめはもう山の上。「休まずに進むって、すごいね」。うさぎはかめに拍手を送りました。",
+        {"text": "うさぎが めを さますと、かめは もう やまの うえ。「おーい、こっちだよー」 かめが ちいさな てを ふって います。",
+         "speech": "うさぎが目を覚ますと、かめはもう山の上。「おーい、こっちだよー」。かめが小さな手を振っています。",
          "image": "On the hilltop with the flag, the tortoise smiles; the rabbit arrives and claps for the tortoise warmly; friendly ending."}
       ]
     },
@@ -133,8 +133,8 @@
                  "speech": "ここから先は、君のお話！おおかみと子豚たちは、このあとどうなると思う？",
                  "setup": "おおかみがれんがの家を吹き飛ばそうとしたが、びくともしない。子豚三匹はれんがの家の中にいる。"},
       "ending": [
-        {"text": "おおかみは へとへとに なって、すごすごと かえって いきました。こぶたたちは れんがの いえで、なかよく くらしました。",
-         "speech": "おおかみはへとへとになって、すごすごと帰っていきました。子豚たちは、れんがの家で仲良く暮らしました。",
+        {"text": "おおかみは へとへとに なって、すごすごと かえって いきました。その よる、さんびきは れんがの いえで、あつい スープを ふうふう のみました。",
+         "speech": "狼はへとへとになって、すごすごと帰っていきました。その夜、三匹はれんがの家で、熱いスープをふうふう飲みました。",
          "image": "The tired wolf walking away with a sigh into the sunset; the three pigs celebrating together inside the cozy brick house."}
       ]
     },
@@ -166,8 +166,8 @@
                  "speech": "ここから先は、君のお話！誰が来たと思う？何が起きたかな？",
                  "setup": "おじいさんは売れ残った笠を雪の中のお地蔵様六人にかぶせてあげた。その夜、外から「よいさ、よいさ」と声が聞こえた。"},
       "ending": [
-        {"text": "とを あけると、おもちや おやさいが いっぱい！ ゆきの なかを、かさを かぶった おじぞうさまたちが かえって いきました。ふたりは しあわせな おしょうがつを むかえました。",
-         "speech": "戸を開けると、お餅やお野菜がいっぱい！雪の中を、笠をかぶったお地蔵様たちが帰っていきました。二人は、幸せなお正月を迎えました。",
+        {"text": "とを あけると、おもちや おやさいが いっぱい！ ゆきの なかを、かさを かぶった おじぞうさまたちが かえって いきました。ふたりは さっそく おもちを やいて、ぷうっと ふくらむのを ながめました。",
+         "speech": "戸を開けると、お餅やお野菜がいっぱい！雪の中を、笠をかぶったお地蔵様たちが帰っていきました。二人はさっそくお餅を焼いて、ぷうっと膨らむのを眺めました。",
          "image": "Outside the open door, piles of rice cakes and vegetables on the snow; the six Jizo statues in straw hats walking away in a line under the moon; the old couple overjoyed."}
       ]
     },
@@ -199,8 +199,8 @@
                  "speech": "ここから先は、君のお話！このあと、四人はどうすると思う？",
                  "setup": "ロバ・犬・猫・ニワトリの四人は、森の家から泥棒を追い出した。家にはごちそうが残っている。"},
       "ending": [
-        {"text": "よにんは その いえが すっかり きにいって、たのしく おんがくを ならしながら、なかよく くらしました。",
-         "speech": "四人はその家がすっかり気に入って、楽しく音楽を鳴らしながら、仲良く暮らしました。",
+        {"text": "よにんは その いえが すっかり きにいりました。ろばは ひひーん、いぬは わん、ねこは にゃあ、にわとりは こけこっこー。まいばん、おんがくかいです。",
+         "speech": "四人はその家がすっかり気に入りました。ろばはヒヒーン、犬はワン、猫はニャア、鶏はコケコッコー。毎晩、音楽会です。",
          "image": "The four animals living happily in the cozy forest house, playing music together with simple instruments, warm light."}
       ]
     }
