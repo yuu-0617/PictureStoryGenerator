@@ -2,6 +2,7 @@ import asyncio
 from io import BytesIO
 import logging
 import os
+import time
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
@@ -101,9 +102,19 @@ def _friendly(status_code: int, message: str, exc: Exception) -> HTTPException:
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "").lower() in {"1", "true", "yes"}
 
 
+class SceneOut(BaseModel):
+    text: str
+    focus: str
+    audio_url: str
+
+
 class StoryResponse(BaseModel):
     book_id: str
     title: str
+    # 紙芝居: 題名の声、場面ごとの文・絵の寄せ先・声、選ぶときの声
+    scenes: list[SceneOut] = Field(default_factory=list)
+    audio_url_title: str | None = None
+    audio_url_choices: str | None = None
     story_text: str
     character_line: str
     child_reply: str
@@ -157,6 +168,8 @@ class StoryRequest(BaseModel):
     today_note: str = Field(default="", max_length=60)
     # 絵を見ながらした会話（おしゃべり画面から）。サーバーには保存しない
     conversation: list[ChatTurnItem] = Field(default_factory=list, max_length=MAX_CHAT_TURNS)
+    # 絵の要素の名前（紙芝居で、場面ごとにどこへ寄るか選ぶため）
+    focus_labels: list[str] = Field(default_factory=list, max_length=5)
 
 
 class StoryContinuationRequest(BaseModel):
@@ -735,14 +748,32 @@ async def _create_story(
             child_avoid=request.child_avoid,
             today_note=request.today_note,
             conversation=[t.model_dump() for t in request.conversation],
+            focus_labels=request.focus_labels,
         )
     except MultimodalAIError as exc:
         raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
 
-    # 2つの声は同時に作る（順番に作ると約10秒長く待たせる）
-    narrator_url, character_url = await asyncio.gather(
-        _synthesize(story["narration"], "narrator", "narrator"),
+    # 声はぜんぶ同時に作る（7つでも約8秒。順番だと40秒以上かかる）
+    choices = story.get("choices") or []
+    choice_line = (
+        f"つぎは どうする？ {choices[0]}？ それとも、{choices[1]}？"
+        if request.experience_mode == "day" and len(choices) >= 2
+        else ""
+    )
+    jobs = [
+        _synthesize(story["title"], "narrator", "title"),
         _synthesize(story["character_line"], "character", "character"),
+        *(_synthesize(scene["text"], "narrator", "scene") for scene in story["scenes"]),
+    ]
+    if choice_line:
+        jobs.append(_synthesize(choice_line, "narrator", "choices"))
+    voices = await asyncio.gather(*jobs)
+    title_url, character_url = voices[0], voices[1]
+    scene_urls = voices[2 : 2 + len(story["scenes"])]
+    choices_url = voices[-1] if choice_line else None
+    # 保存用・寝る前モード用に、場面の声を1本につなぐ（結末をつなぐときにも使う）
+    narrator_url = (
+        await _combine_story_audio(*scene_urls) if len(scene_urls) > 1 else scene_urls[0]
     )
     full_audio_url = await _combine_story_audio(narrator_url, character_url)
     try:
@@ -771,6 +802,12 @@ async def _create_story(
     return StoryResponse(
         book_id=book_id,
         title=story["title"],
+        scenes=[
+            SceneOut(text=scene["text"], focus=scene["focus"], audio_url=url)
+            for scene, url in zip(story["scenes"], scene_urls)
+        ],
+        audio_url_title=title_url,
+        audio_url_choices=choices_url,
         story_text=story["narration"],
         character_line=story["character_line"],
         child_reply=request.child_reply,
@@ -830,6 +867,92 @@ async def create_story(
     return await _create_story(request, guardian)
 
 
+# 結末は紙芝居を見ているあいだに、2つとも先に作っておく（選んだらすぐ始められる）。
+# 1台で動かしているので、サーバーのメモリに置く。選ばれなかった方の声は消す。
+ENDING_CACHE_SECONDS = 30 * 60
+_ending_tasks: dict[tuple[str, str], tuple[float, asyncio.Task]] = {}
+
+
+async def _make_ending(book: dict, choice: str, child_name: str, child_age, child_avoid) -> dict:
+    ending = await run_in_threadpool(
+        lambda: multimodal_service.continue_story(
+            title=book["title"],
+            story_text=book["story_text"],
+            selected_choice=choice,
+            child_name=child_name,
+            child_age=child_age,
+            child_avoid=child_avoid,
+        )
+    )
+    narrator_url, character_url = await asyncio.gather(
+        _synthesize(ending["narration"], "narrator", "ending_narrator"),
+        _synthesize(ending["character_line"], "character", "ending_character"),
+    )
+    return {"ending": ending, "narrator_url": narrator_url, "character_url": character_url}
+
+
+def _discard_ending_task(task: asyncio.Task) -> None:
+    """使わない結末の声を消す（作り途中なら、できあがってから消す）。"""
+
+    def cleanup(done: asyncio.Task) -> None:
+        if done.cancelled() or done.exception() is not None:
+            return
+        for key in ("narrator_url", "character_url"):
+            (AUDIO_DIR / Path(done.result()[key]).name).unlink(missing_ok=True)
+
+    task.add_done_callback(cleanup)
+
+
+def _purge_old_endings() -> None:
+    limit = time.monotonic() - ENDING_CACHE_SECONDS
+    for key in [k for k, (at, _) in _ending_tasks.items() if at < limit]:
+        _discard_ending_task(_ending_tasks.pop(key)[1])
+
+
+async def _load_day_book(consent_id: str, book_id: str, guardian: dict) -> dict:
+    try:
+        book = await run_in_threadpool(
+            product_data_service.get_book, consent_id, book_id, guardian["id"]
+        )
+    except (ConsentNotFoundError, BookNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if book["experience_mode"] != "day":
+        raise HTTPException(status_code=422, detail="寝る前モードでは選択ゲームを行いません")
+    return book
+
+
+class PrepareEndingsRequest(BaseModel):
+    consent_id: str
+    book_id: str
+    child_name: str = "きみ"
+    child_age: int | None = Field(default=None, ge=2, le=9)
+    child_avoid: str = Field(default="", max_length=60)
+
+
+@app.post("/api/v1/story/prepare-endings", status_code=202)
+async def prepare_endings(
+    request: PrepareEndingsRequest,
+    guardian: dict = Depends(current_guardian),
+):
+    """紙芝居が始まったら呼ぶ。2つの結末を裏で作り始め、すぐ返す。"""
+    book = await _load_day_book(request.consent_id, request.book_id, guardian)
+    if book.get("ending_text"):  # もう選んで結末ができている
+        return {"preparing": 0}
+    _purge_old_endings()
+    started = 0
+    for choice in book["choices"][:2]:
+        key = (request.book_id, choice)
+        if key in _ending_tasks:
+            continue
+        task = asyncio.create_task(
+            _make_ending(book, choice, request.child_name, request.child_age, request.child_avoid)
+        )
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())  # 失敗は選んだときに作り直す
+        _ending_tasks[key] = (time.monotonic(), task)
+        started += 1
+    return {"preparing": started}
+
+
 @app.post(
     "/api/v1/story/continue",
     response_model=StoryContinuationResponse,
@@ -854,23 +977,27 @@ async def continue_story(
         )
     if request.selected_choice not in book["choices"]:
         raise HTTPException(status_code=422, detail="この作品にない選択肢です")
-    try:
-        ending = await run_in_threadpool(
-            multimodal_service.continue_story,
-            title=book["title"],
-            story_text=book["story_text"],
-            selected_choice=request.selected_choice,
-            child_name=request.child_name,
-            child_age=request.child_age,
-            child_avoid=request.child_avoid,
-        )
-    except MultimodalAIError as exc:
-        raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
-
-    narrator_url, character_url = await asyncio.gather(
-        _synthesize(ending["narration"], "narrator", "ending_narrator"),
-        _synthesize(ending["character_line"], "character", "ending_character"),
-    )
+    prepared = None
+    cached = _ending_tasks.pop((request.book_id, request.selected_choice), None)
+    for choice in book["choices"]:
+        other = _ending_tasks.pop((request.book_id, choice), None)
+        if other:
+            _discard_ending_task(other[1])
+    if cached:
+        try:
+            prepared = await cached[1]
+        except Exception:  # noqa: BLE001 - 先に作るのに失敗したら、ここで作り直す
+            logger.warning("先に作った結末が使えなかったので作り直します", exc_info=True)
+    if prepared is None:
+        try:
+            prepared = await _make_ending(
+                book, request.selected_choice,
+                request.child_name, request.child_age, request.child_avoid,
+            )
+        except MultimodalAIError as exc:
+            raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
+    ending = prepared["ending"]
+    narrator_url, character_url = prepared["narrator_url"], prepared["character_url"]
     full_audio_url = await _combine_story_audio(
         book["audio_url_narrator"],
         book["audio_url_character"],

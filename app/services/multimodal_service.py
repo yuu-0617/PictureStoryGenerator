@@ -11,16 +11,29 @@ from google.genai import types
 from pydantic import BaseModel, Field
 
 
+class PictureRegion(BaseModel):
+    label: str = Field(description="要素の短い名前（ひらがな）")
+    box_2d: list[int] = Field(description="[ymin, xmin, ymax, xmax]、0〜1000で正規化")
+
+
 class PictureAnalysis(BaseModel):
     image_description: str = Field(description="絵の客観的な説明")
     objects: list[str] = Field(description="絵に見える主な要素、最大5個")
     mood: str = Field(description="絵から感じる雰囲気")
     question: str = Field(description="子どもの想像を促す、やさしい質問")
+    regions: list[PictureRegion] = Field(
+        default_factory=list, description="主な要素の位置、最大5個"
+    )
+
+
+class StoryScene(BaseModel):
+    text: str = Field(description="この場面の読み上げ文（1〜2文）")
+    focus: str = Field(description="この場面で大きく見せる絵の要素の名前。全体なら「ぜんたい」")
 
 
 class GeneratedStory(BaseModel):
     title: str = Field(description="ひらがな中心の短い題名")
-    narration: str = Field(description="子どもの返答を反映した地の文")
+    scenes: list[StoryScene] = Field(description="紙芝居の場面。3〜5枚")
     character_line: str = Field(description="絵のキャラクターの明るいセリフ")
     next_question: str = Field(description="現実の創作活動につなぐ質問")
     choices: list[str] = Field(
@@ -62,6 +75,37 @@ def _strip_outer_quotes(text: str) -> str:
     return cleaned
 
 
+WHOLE_PICTURE = "ぜんたい"
+
+
+def clean_regions(regions: Any) -> list[dict[str, Any]]:
+    """AIが返した要素の位置を、画面で使える形にそろえる（おかしなものは捨てる）。"""
+    cleaned: list[dict[str, Any]] = []
+    for region in regions or []:
+        try:
+            label = _clean_note(region.get("label"), 20)
+            ymin, xmin, ymax, xmax = (max(0, min(1000, int(v))) for v in region.get("box_2d"))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if not label or ymax - ymin < 30 or xmax - xmin < 30:
+            continue
+        cleaned.append({"label": label, "box_2d": [ymin, xmin, ymax, xmax]})
+    return cleaned[:5]
+
+
+def clean_scenes(scenes: Any, focus_labels: list[str]) -> list[dict[str, str]]:
+    """場面の文を整え、絵にない要素を指したら「ぜんたい」にする。"""
+    allowed = set(focus_labels)
+    result = []
+    for scene in scenes or []:
+        text = str(scene.get("text", "")).strip()
+        if not text:
+            continue
+        focus = _clean_note(scene.get("focus"), 20)
+        result.append({"text": text, "focus": focus if focus in allowed else WHOLE_PICTURE})
+    return result[:6]
+
+
 def _age_guide(age: int | None) -> str:
     if age is None:
         return "3〜8歳の子どもにわかる言葉で書いてください。"
@@ -90,7 +134,11 @@ def child_profile_block(
     today_note: str = "",
 ) -> str:
     """「この子のこと」を、AIへの指示に変える。空の項目は書かない。"""
-    lines = [f"呼び名: {_clean_note(child_name, 20) or 'きみ'}", _age_guide(child_age)]
+    name = _clean_note(child_name, 20) or "きみ"
+    lines = [
+        f"呼び名: {name}（このとおりに呼ぶ。「くん」「ちゃん」などを自分で付けたり変えたりしない）",
+        _age_guide(child_age),
+    ]
     likes = _clean_note(child_likes)
     if likes:
         lines.append(
@@ -204,6 +252,7 @@ class MultimodalAIService:
                 "objects": ["赤い乗りもの", "空", "道"],
                 "mood": "わくわく",
                 "question": f"{child_name}、この赤い乗りものはどこへ行くのかな？",
+                "regions": [{"label": "のりもの", "box_2d": [350, 200, 750, 700]}],
                 "ai_mode": "demo_fallback",
             }
 
@@ -213,8 +262,10 @@ class MultimodalAIService:
 雰囲気を短くまとめてください。最後に、{child_name}の意図を否定せず、
 絵の続きを自由に想像してもらう質問を1つ作ってください。
 {_age_guide(child_age)}質問は1文・30文字以内で、子どもが自分で読めるよう
-ひらがなとカタカナだけで書き（漢字は使わない）、言葉の区切りに空白を入れてください。
+ひらがなとカタカナだけで書き（漢字は使わない）、絵本のように文節ごとに空白を入れてください（「は」「を」「ね」などは前の言葉につける。例:「あかい くもさん、すてきだね。」）。
 例:「ねこさん、ふうせん もって どこへ いくのかな？」
+regions には、主な要素（最大5個）それぞれの名前（ひらがな）と、
+絵の中の位置 box_2d [ymin, xmin, ymax, xmax]（0〜1000）を入れてください。
 """.strip()
         system = (
             "あなたは3〜8歳の子どもの絵を大切に受け止める日本語の絵本作家です。"
@@ -228,6 +279,7 @@ class MultimodalAIService:
             system,
             PictureAnalysis,
         )
+        result["regions"] = clean_regions(result.get("regions"))
         result["ai_mode"] = "gemini"
         return result
 
@@ -243,33 +295,72 @@ class MultimodalAIService:
         child_avoid: str = "",
         today_note: str = "",
         conversation: list[dict[str, str]] | None = None,
+        focus_labels: list[str] | None = None,
     ) -> dict[str, Any]:
+        labels = [_clean_note(x, 20) for x in (focus_labels or []) if _clean_note(x, 20)][:5]
         if not self.is_live:
-            if experience_mode == "bedtime":
-                return {
-                    "title": "おつきさまと おやすみ",
-                    "narration": (
-                        "やさしい月の光が、みんなを静かに包みました。"
-                        "今日の冒険を思い出しながら、ゆっくり目を閉じます。"
-                        "続きは夢の中で会いましょう。"
-                    ),
-                    "character_line": "おやすみ。また夢の中で会おうね。",
-                    "next_question": "画面を閉じて、今日いちばん楽しかったことを話そう。",
-                    "choices": ["おやすみを言う", "深呼吸をする"],
-                    "ai_mode": "demo_fallback",
-                }
+            return self._finish_story(self._demo_story(experience_mode), labels)
+        return self._finish_story(
+            self._live_story(
+                image_description, child_reply, child_name, experience_mode,
+                child_age=child_age, child_likes=child_likes, child_avoid=child_avoid,
+                today_note=today_note, conversation=conversation, labels=labels,
+            ),
+            labels,
+        )
+
+    @staticmethod
+    def _finish_story(story: dict[str, Any], labels: list[str]) -> dict[str, Any]:
+        story["scenes"] = clean_scenes(story.get("scenes"), labels)
+        if not story["scenes"]:
+            raise MultimodalAIError("物語の場面がありませんでした")
+        # 保存や寝る前モードでは、場面をつないだ文を使う
+        story["narration"] = "".join(scene["text"] for scene in story["scenes"])
+        story["character_line"] = _strip_outer_quotes(story["character_line"])
+        return story
+
+    @staticmethod
+    def _demo_story(experience_mode: str) -> dict[str, Any]:
+        if experience_mode == "bedtime":
             return {
-                "title": "あかいくるまのぼうけん",
-                "narration": (
-                    "赤い車は、子どもが教えてくれた場所を目指して、"
-                    "大きなお山へ走り出しました。風がやさしく背中を押します。"
-                ),
-                "character_line": "ブーブー！ 一緒に冒険へ出発しよう！",
-                "next_question": "お山に着いたら、何をして遊ぶのかな？",
-                "choices": ["森の道へ進む", "川の音を探す"],
+                "title": "おつきさまと おやすみ",
+                "scenes": [
+                    {"text": "やさしい月の光が、みんなを静かに包みました。", "focus": WHOLE_PICTURE},
+                    {"text": "今日の冒険を思い出しながら、ゆっくり目を閉じます。", "focus": WHOLE_PICTURE},
+                    {"text": "続きは夢の中で会いましょう。", "focus": WHOLE_PICTURE},
+                ],
+                "character_line": "おやすみ。また夢の中で会おうね。",
+                "next_question": "画面を閉じて、今日いちばん楽しかったことを話そう。",
+                "choices": ["おやすみを言う", "深呼吸をする"],
                 "ai_mode": "demo_fallback",
             }
+        return {
+            "title": "あかいくるまのぼうけん",
+            "scenes": [
+                {"text": "赤い車は、子どもが教えてくれた場所を目指して走り出しました。", "focus": WHOLE_PICTURE},
+                {"text": "大きなお山が見えてきました。", "focus": WHOLE_PICTURE},
+                {"text": "風がやさしく背中を押します。", "focus": WHOLE_PICTURE},
+            ],
+            "character_line": "ブーブー！ 一緒に冒険へ出発しよう！",
+            "next_question": "お山に着いたら、何をして遊ぶのかな？",
+            "choices": ["森の道へ進む", "川の音を探す"],
+            "ai_mode": "demo_fallback",
+        }
 
+    def _live_story(
+        self,
+        image_description: str,
+        child_reply: str,
+        child_name: str,
+        experience_mode: str,
+        *,
+        child_age: int | None,
+        child_likes: str,
+        child_avoid: str,
+        today_note: str,
+        conversation: list[dict[str, str]] | None,
+        labels: list[str],
+    ) -> dict[str, Any]:
         profile = child_profile_block(
             child_name=child_name,
             child_age=child_age,
@@ -313,7 +404,11 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
 
 返答のアイデアを物語の中心に置き、短い物語を作ってください。
 「この子のこと」は返答よりも優先しないでください。
-ひらがな中心の題名、地の文、キャラクターの明るいセリフ、
+これは紙芝居です。地の文を3〜5枚の場面（scenes）に分け、1枚は1〜2文にしてください。
+各場面の focus には、その場面で大きく見せる絵の要素を、次の名前から1つ選んでください:
+{"、".join(labels + [WHOLE_PICTURE])}
+最初と最後の場面は「{WHOLE_PICTURE}」がおすすめです。
+ひらがな中心の題名、場面、キャラクターの明るいセリフ、
 現実の親子活動につなぐ質問を作ってください。
 日中モード用に、子どもがどちらを選んでも安全で前向きな結末へ進める
 短い選択肢を2つ作ってください。選択肢は互いに異なる行動にしてください。
@@ -328,7 +423,6 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
         )
         result = self._generate_json(prompt, system, GeneratedStory)
         result["ai_mode"] = "gemini"
-        result["character_line"] = _strip_outer_quotes(result["character_line"])
         return result
 
     def chat_turn(
@@ -389,7 +483,7 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
 {goal}
 子どもの答えがよく分からないときや、だまっているときは、責めずに
 「じゃあ ○○かな？」と、ひとつ案を出して助けてください。
-reaction と next_question は、それぞれ25文字以内。子どもが自分で読めるよう、ひらがなとカタカナだけで書き（漢字は使わない）、言葉の区切りに空白を入れてください。
+reaction と next_question は、それぞれ25文字以内。子どもが自分で読めるよう、ひらがなとカタカナだけで書き（漢字は使わない）、絵本のように文節ごとに空白を入れてください（「は」「を」「ね」などは前の言葉につける。例:「あかい くもさん、すてきだね。」）。
 """.strip()
         system = (
             "あなたは小さな子どもと絵を見ながらおしゃべりする、やさしい絵本のキャラクターです。"

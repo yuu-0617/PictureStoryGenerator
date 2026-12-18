@@ -47,6 +47,10 @@ class FakeMultimodalService:
         return {
             "title": "雲の旅",
             "narration": f"{child_name}の雲は{child_reply}。",
+            "scenes": [
+                {"text": f"{child_name}の雲は{child_reply}。", "focus": "くも"},
+                {"text": "おしまい。", "focus": "ぜんたい"},
+            ],
             "character_line": "いっしょに行こう。",
             "next_question": "次は何を描く？",
             "choices": ["星へ進む", "月へ進む"],
@@ -68,6 +72,7 @@ class FakeMultimodalService:
         child_avoid: str = "",
     ) -> dict:
         self.last_profile = {"age": child_age, "avoid": child_avoid}
+        self.ending_calls = getattr(self, "ending_calls", 0) + 1
         assert title and story_text and child_name
         return {
             "narration": f"{selected_choice}と、物語は笑顔で終わりました。",
@@ -98,6 +103,7 @@ def test_consent_analyze_story_list_and_delete(
         return f"/static/audio/{prefix}.wav"
 
     async def fake_combine(*audio_urls: str) -> str:
+        # 紙芝居: 場面2つ → (場面をつないだ声＋セリフ) ／ 結末: 前の声＋結末の2つ
         assert len(audio_urls) in {2, 4}
         assert all(audio_urls)
         return "/static/audio/full.wav"
@@ -110,6 +116,7 @@ def test_consent_analyze_story_list_and_delete(
     monkeypatch.setattr(main, "_combine_story_audio", fake_combine)
     monkeypatch.setattr(main, "COOKIE_SECURE", False)
     client = TestClient(main.app)
+    client.__enter__()  # 先に作る結末（裏の処理）を同じ動きの中で待てるようにする
 
     assert client.get("/api/v1/auth/me").status_code == 401
     register_response = client.post(
@@ -213,6 +220,7 @@ def test_consent_analyze_story_list_and_delete(
                 {"ai": "どこへ いくの？", "child": "ほし"},
                 {"ai": "あか と あお、どっち？", "child": "あお"},
             ],
+            "focus_labels": ["くも"],
         },
     )
     assert story_response.status_code == 200
@@ -225,7 +233,14 @@ def test_consent_analyze_story_list_and_delete(
             {"ai": "どこへ いくの？", "child": "ほし"},
             {"ai": "あか と あお、どっち？", "child": "あお"},
         ],
+        "focus_labels": ["くも"],
     }
+    # 紙芝居: 場面ごとの文・寄せ先・声と、題名・選ぶときの声
+    story_json = story_response.json()
+    assert [scene["focus"] for scene in story_json["scenes"]] == ["くも", "ぜんたい"]
+    assert all(scene["audio_url"] == "/static/audio/scene.wav" for scene in story_json["scenes"])
+    assert story_json["audio_url_title"] == "/static/audio/title.wav"
+    assert story_json["audio_url_choices"] == "/static/audio/choices.wav"
     # 「この子のこと」はAIに渡すだけで、サーバーのデータベースには残さない
     db_bytes = (tmp_path / "app.db").read_bytes()
     for secret in ("きょうりゅう", "おばけ", "あしたはえんそく"):
@@ -234,6 +249,15 @@ def test_consent_analyze_story_list_and_delete(
     assert story_response.json()["experience_mode"] == "day"
     assert story_response.json()["audio_url_full"] == "/static/audio/full.wav"
     assert story_response.json()["choices"] == ["星へ進む", "月へ進む"]
+
+    # 紙芝居が始まったら、2つの結末を先に作り始める
+    prepare = client.post(
+        "/api/v1/story/prepare-endings",
+        json={"consent_id": consent_id, "book_id": book_id, "child_name": "そら",
+              "child_age": 4, "child_avoid": "おばけ"},
+    )
+    assert prepare.status_code == 202
+    assert prepare.json() == {"preparing": 2}
 
     ending_response = client.post(
         "/api/v1/story/continue",
@@ -250,6 +274,13 @@ def test_consent_analyze_story_list_and_delete(
     assert fake_ai.last_profile == {"age": 4, "avoid": "おばけ"}
     assert ending_response.json()["selected_choice"] == "星へ進む"
     assert "星へ進む" in ending_response.json()["ending_text"]
+    assert fake_ai.ending_calls == 2  # 先に作った分を使い、作り直していない
+    assert not main._ending_tasks  # 選ばれなかった方も片づいた
+    again = client.post(
+        "/api/v1/story/prepare-endings",
+        json={"consent_id": consent_id, "book_id": book_id},
+    )
+    assert again.json() == {"preparing": 0}  # 選んだあとは作らない
 
     books_response = client.get(
         "/api/v1/books", params={"consent_id": consent_id}

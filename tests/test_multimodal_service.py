@@ -15,7 +15,10 @@ class FakeResponses:
             },
             {
                 "title": "くるまのたび",
-                "narration": "赤い車は山へ向かいました。",
+                "scenes": [
+                    {"text": "赤い車は山へ向かいました。", "focus": "くるま"},
+                    {"text": "山に着きました。", "focus": "うちゅう"},
+                ],
                 "character_line": "いっしょに行こう！",
                 "next_question": "次は何を描こうか？",
                 "choices": ["森へ行く", "川へ行く"],
@@ -99,7 +102,7 @@ def test_empty_profile_adds_only_name_and_default_age():
 
     block = child_profile_block(child_name="", child_likes="  ", child_avoid="")
 
-    assert block.splitlines()[0] == "呼び名: きみ"
+    assert block.splitlines()[0].startswith("呼び名: きみ（このとおりに呼ぶ")
     assert "好きなもの" not in block
     assert "出さないもの" not in block
     assert "3〜8歳" in block
@@ -179,7 +182,7 @@ def test_silent_child_is_marked_for_gentle_help():
 
 
 def test_story_prompt_includes_conversation():
-    client = _OneShot({"title": "t", "narration": "n", "character_line": "c",
+    client = _OneShot({"title": "t", "scenes": [{"text": "n", "focus": "ぜんたい"}], "character_line": "c",
                        "next_question": "q", "choices": ["a", "b"]})
     service = MultimodalAIService(client=client)
 
@@ -187,3 +190,38 @@ def test_story_prompt_includes_conversation():
                            conversation=[{"ai": "どこいく？", "child": "うみ"}])
 
     assert "子ども: うみ" in client.calls[0]["contents"]
+
+
+def test_regions_are_cleaned():
+    from app.services.multimodal_service import clean_regions
+
+    regions = clean_regions([
+        {"label": "ねこ", "box_2d": [100, 200, 600, 700]},
+        {"label": "はみだし", "box_2d": [-50, 900, 1200, 1300]},
+        {"label": "ちいさすぎ", "box_2d": [10, 10, 20, 20]},
+        {"label": "こわれた", "box_2d": "x"},
+    ])
+
+    assert regions == [
+        {"label": "ねこ", "box_2d": [100, 200, 600, 700]},
+        {"label": "はみだし", "box_2d": [0, 900, 1000, 1000]},
+    ]
+
+
+def test_story_scenes_point_only_to_known_parts_of_the_picture():
+    client = _OneShot({
+        "title": "ねこの さんぽ",
+        "scenes": [
+            {"text": "ねこさんが でかけます。", "focus": "ねこ"},
+            {"text": "そらは あおい。", "focus": "うちゅうじん"},
+        ],
+        "character_line": "「いこう！」", "next_question": "q", "choices": ["a", "b"],
+    })
+    service = MultimodalAIService(client=client)
+
+    story = service.generate_story("ねこ", "さんぽ", focus_labels=["ねこ", "ふうせん"])
+
+    assert [s["focus"] for s in story["scenes"]] == ["ねこ", "ぜんたい"]
+    assert story["narration"] == "ねこさんが でかけます。そらは あおい。"
+    assert story["character_line"] == "いこう！"
+    assert "ねこ、ふうせん、ぜんたい" in client.calls[0]["contents"]
