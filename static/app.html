@@ -41,7 +41,31 @@
 
   <!-- ===== スプラッシュ ===== -->
   <section class="screen splash" data-screen="splash" aria-label="えほんのたね">
-    <img class="splash-icon" src="/static/app-icon.svg" alt="えほんのたね">
+    <svg class="splash-icon" viewBox="0 0 512 512" role="img" aria-label="えほんのたね">
+      <defs>
+        <linearGradient id="splash-bg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#fff1d6"/><stop offset="1" stop-color="#ffd3a6"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" fill="url(#splash-bg)"/>
+      <g transform="translate(56 58) scale(2)">
+        <g class="s-leaf">
+          <path d="M100 66 C 96 48, 98 38, 100 30" stroke="#5aa86e" stroke-width="6" fill="none" stroke-linecap="round"/>
+          <path d="M100 40 C 80 22, 58 26, 54 34 C 66 48, 88 48, 100 40 Z" fill="#7fd08f"/>
+          <path d="M100 36 C 118 16, 142 18, 148 26 C 136 42, 114 44, 100 36 Z" fill="#6cc38a"/>
+        </g>
+        <ellipse cx="100" cy="122" rx="66" ry="72" fill="#f2b36b"/>
+        <ellipse cx="86" cy="96" rx="22" ry="14" fill="#f8cd94" opacity=".8"/>
+        <g class="s-eyes">
+          <ellipse cx="78" cy="112" rx="9" ry="11" fill="#4a3428"/>
+          <ellipse cx="122" cy="112" rx="9" ry="11" fill="#4a3428"/>
+          <circle cx="81" cy="108" r="3" fill="#fff"/><circle cx="125" cy="108" r="3" fill="#fff"/>
+        </g>
+        <ellipse cx="64" cy="134" rx="10" ry="7" fill="#f08a7a" opacity=".55"/>
+        <ellipse cx="136" cy="134" rx="10" ry="7" fill="#f08a7a" opacity=".55"/>
+        <path d="M90 138 Q100 148 110 138" stroke="#c0504a" stroke-width="5" fill="none" stroke-linecap="round"/>
+      </g>
+    </svg>
     <p class="splash-from"><span>from</span><b>Yuu-works</b></p>
   </section>
 

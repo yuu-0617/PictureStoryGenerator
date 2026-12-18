@@ -130,9 +130,10 @@ async function splash() {
   const el = $(".splash");
   // ?splash を付けて開くと、いつでも初回と同じ長さで見られる（見た目の確認用）
   const quick = store.data.splashSeen && !new URLSearchParams(location.search).has("splash");
+  el.classList.toggle("quick", quick);
   show("splash");
   const ready = loadSession();
-  await sleep(quick ? 900 : 1600);
+  await sleep(quick ? 1000 : 2000); // 初回は、まばたきが終わるまで
   await ready; // 通信が遅いときは、アイコンを出したまま待つ
   store.save({splashSeen: true});
   el.classList.add("leaving");
