@@ -25,6 +25,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -38,6 +39,8 @@ VOICES = GeminiTTSService.CHARACTER_VOICES
 
 def load_tales() -> dict:
     return json.loads((TALES_DIR / "tales.json").read_text(encoding="utf-8"))
+
+AUDIO_GAP_SECONDS = 7
 
 
 def to_m4a(wav_path: Path, out_path: Path) -> None:
@@ -54,7 +57,16 @@ def speak(tts: GeminiTTSService, text: str, out: Path, role: str, voice: str | N
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "a.wav"
-        tts.generate_audio(text, wav, role, voice=voice)
+        for attempt in range(3):
+            try:
+                tts.generate_audio(text, wav, role, voice=voice)
+                break
+            except Exception as exc:
+                # 1分10回の上限（Tier 1）に当たったら、1分待ってやり直す（2026-12-19）
+                if attempt == 2 or "429" not in str(exc):
+                    raise
+                time.sleep(60)
+        time.sleep(AUDIO_GAP_SECONDS)
         to_m4a(wav, out)
     print("voice", out.relative_to(TALES_DIR))
 
@@ -143,7 +155,9 @@ def main() -> None:
         if not args.images_only:
             make_audio(tale, args.force)
 
-    with ThreadPoolExecutor(max_workers=len(tales) or 1) as pool:
+    # 声は1分10回までなので、1話ずつ順に作る。絵は並列のまま。
+    workers = 1 if args.audio_only else (len(tales) or 1)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
         for future in [pool.submit(run, tale) for tale in tales]:
             future.result()
 
