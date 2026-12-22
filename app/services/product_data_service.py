@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -74,6 +76,13 @@ class ProductDataService:
                     purposes_json TEXT NOT NULL,
                     accepted_at TEXT NOT NULL,
                     withdrawn_at TEXT
+                );
+
+                -- 作った声のファイルと持ち主。子どもの言葉をくり返す声も含むので、
+                -- 「すべて削除」で残らず消せるように、1つずつ覚えておく（D-14）
+                CREATE TABLE IF NOT EXISTS audio_files (
+                    name TEXT PRIMARY KEY,
+                    guardian_id TEXT NOT NULL
                 );
 
                 CREATE TABLE IF NOT EXISTS analyses (
@@ -438,6 +447,54 @@ class ProductDataService:
                 self._delete_audio_urls([audio_url_character, audio_url_full])
         return saved
 
+    def record_audio(self, guardian_id: str, url: str) -> None:
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                "INSERT OR REPLACE INTO audio_files (name, guardian_id) VALUES (?, ?)",
+                (Path(url).name, guardian_id),
+            )
+
+    def _delete_guardian_audio(self, connection: sqlite3.Connection, guardian_id: str) -> None:
+        rows = connection.execute(
+            "SELECT name FROM audio_files WHERE guardian_id = ?", (guardian_id,)
+        ).fetchall()
+        self._delete_audio_urls([row["name"] for row in rows])
+        connection.execute("DELETE FROM audio_files WHERE guardian_id = ?", (guardian_id,))
+
+    # 作った声のファイル名（種類_32けた.wav）。ほかのファイルには触らない
+    GENERATED_AUDIO = re.compile(r"^[a-z_]+_[0-9a-f]{32}\.wav$")
+
+    def sweep_audio(self, max_age_seconds: int = 24 * 3600) -> int:
+        """保存した紙芝居で使っていない声（場面・題名・おしゃべり・昔話）を、1日で消す。"""
+        if self.audio_root is None or not self.audio_root.is_dir():
+            return 0
+        columns = (
+            "audio_url_narrator", "audio_url_character", "audio_url_full",
+            "ending_audio_url_narrator", "ending_audio_url_character", "ending_audio_url_full",
+        )
+        limit = time.time() - max_age_seconds
+        removed = 0
+        with self._lock, self._connect() as connection:
+            used = {
+                Path(value).name
+                for row in connection.execute(f"SELECT {', '.join(columns)} FROM storybooks")
+                for value in row
+                if value
+            }
+            used |= {
+                Path(row[0]).name
+                for row in connection.execute("SELECT question_audio_url FROM analyses")
+                if row[0]
+            }
+            for path in self.audio_root.iterdir():
+                if path.name in used or not self.GENERATED_AUDIO.match(path.name):
+                    continue
+                if path.stat().st_mtime < limit:
+                    path.unlink(missing_ok=True)
+                    connection.execute("DELETE FROM audio_files WHERE name = ?", (path.name,))
+                    removed += 1
+        return removed
+
     def _delete_unused_analyses(
         self, connection: sqlite3.Connection, consent_id: str
     ) -> None:
@@ -601,6 +658,7 @@ class ProductDataService:
                 (withdrawn_at, consent_id),
             )
             self._delete_unused_analyses(connection, consent_id)
+            self._delete_guardian_audio(connection, guardian_id)
 
     def withdraw_all_for_guardian(self, guardian_id: str) -> None:
         with self._lock, self._connect() as connection:
@@ -613,6 +671,8 @@ class ProductDataService:
             ).fetchall()
         for row in rows:
             self.withdraw_consent(row["id"], guardian_id)
+        with self._lock, self._connect() as connection:
+            self._delete_guardian_audio(connection, guardian_id)
 
 
 __all__ = [

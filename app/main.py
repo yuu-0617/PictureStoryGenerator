@@ -1,4 +1,6 @@
 import asyncio
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from io import BytesIO
 import json
 import logging
@@ -61,7 +63,31 @@ AUDIO_URL_PREFIX = os.getenv(
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="Picture Story Generator API", version="0.5.0")
+
+async def _sweep_audio_forever() -> None:
+    """使い終わった声を1時間ごとに片づける（作ってから1日たったもの）。"""
+    while True:
+        try:
+            await run_in_threadpool(product_data_service.sweep_audio)
+        except Exception:  # noqa: BLE001 - 片づけの失敗でアプリを止めない
+            logger.warning("古い声を片づけられませんでした", exc_info=True)
+        await asyncio.sleep(3600)
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    # 手元の static/audio は開発中のファイルなので触らない（本番は別の場所に置いている）
+    sweeper = (
+        asyncio.create_task(_sweep_audio_forever())
+        if AUDIO_URL_PREFIX != "/static/audio"
+        else None
+    )
+    yield
+    if sweeper:
+        sweeper.cancel()
+
+
+app = FastAPI(title="Picture Story Generator API", version="0.5.0", lifespan=_lifespan)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 if AUDIO_URL_PREFIX != "/static/audio":
     app.mount(
@@ -78,7 +104,7 @@ BETA_ENROLLMENT_OPEN = os.getenv(
     "BETA_ENROLLMENT_OPEN", "true"
 ).lower() in {"1", "true", "yes"}
 BETA_TERMS_VERSION = os.getenv(
-    "BETA_TERMS_VERSION", "beta-2026-12-16"
+    "BETA_TERMS_VERSION", "beta-2026-12-22"
 )
 account_service = AccountService(
     database_path=DATA_DIR / "app.db",
@@ -232,12 +258,14 @@ class PasswordConfirmationRequest(BaseModel):
 
 async def current_guardian(request: Request) -> dict[str, str]:
     try:
-        return await run_in_threadpool(
+        guardian = await run_in_threadpool(
             account_service.authenticate,
             request.cookies.get(SESSION_COOKIE),
         )
     except AuthenticationError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
+    _audio_owner.set(guardian["id"])
+    return guardian
 
 
 def _set_session_cookie(response: Response, token: str) -> None:
@@ -538,6 +566,18 @@ def _audio_path(prefix: str) -> tuple[Path, str]:
 CharacterVoice = Literal["Puck", "Achernar"]
 
 
+# いま声を作っている保護者（current_guardian が入れる）。裏で続ける処理にも引き継がれる
+_audio_owner: ContextVar[str | None] = ContextVar("audio_owner", default=None)
+
+
+async def _own_audio(url: str) -> str:
+    """できた声の持ち主を記録する（「すべて削除」で残らず消すため）。"""
+    owner = _audio_owner.get()
+    if owner:
+        await run_in_threadpool(product_data_service.record_audio, owner, url)
+    return url
+
+
 async def _synthesize(text: str, role: str, prefix: str, voice: str | None = None) -> str:
     path, url = _audio_path(prefix)
     try:
@@ -546,7 +586,7 @@ async def _synthesize(text: str, role: str, prefix: str, voice: str | None = Non
         )
     except (AivisSpeechError, ValueError) as exc:
         raise _friendly(503, FRIENDLY_VOICE_ERROR, exc) from exc
-    return url
+    return await _own_audio(url)
 
 
 # 声と声のあいだに入れる無音（秒）。語り手→キャラクターの切り替えが続けて聞こえると、
@@ -596,7 +636,7 @@ async def _combine_story_audio(*audio_urls: str) -> str:
     except (OSError, ValueError, wave.Error) as exc:
         path.unlink(missing_ok=True)
         raise _friendly(503, FRIENDLY_VOICE_ERROR, exc) from exc
-    return url
+    return await _own_audio(url)
 
 
 @app.post("/api/v1/tts/synthesize")
@@ -624,6 +664,7 @@ async def analyze_picture(
     child_name: str = Form("きみ"),
     consent_id: str = Form(...),
     child_age: int | None = Form(None, ge=2, le=9),
+    child_avoid: str = Form("", max_length=60),
     with_audio: bool = Form(True),
     voice: Literal["Puck", "Achernar"] | None = Form(None),
     guardian: dict = Depends(current_guardian),
@@ -683,6 +724,7 @@ async def analyze_picture(
             media_type,
             child_name.strip() or "きみ",
             child_age=child_age,
+            child_avoid=child_avoid,
         )
     except MultimodalAIError as exc:
         raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
@@ -743,6 +785,12 @@ async def _create_story(
 
     if not request.image_description.strip() or not request.child_reply.strip():
         raise HTTPException(status_code=422, detail="絵の説明と子どもの返答が必要です")
+    # 画面の時間は見ない。話している途中で時間がきても、その1冊は最後まで作る
+    usage = await run_in_threadpool(account_service.get_usage, guardian["id"])
+    if usage["books_remaining"] <= 0:
+        raise HTTPException(
+            status_code=429, detail="今日の絵本冊数に達しました。続きはまた明日にしましょう"
+        )
     try:
         story = await run_in_threadpool(
             multimodal_service.generate_story,
@@ -1037,6 +1085,7 @@ class TaleReactRequest(BaseModel):
     answer: str = Field(default="", max_length=200)
     child_name: str = "きみ"
     child_age: int | None = Field(default=None, ge=2, le=9)
+    child_avoid: str = Field(default="", max_length=60)
 
 
 @app.post("/api/v1/tales/react")
@@ -1056,6 +1105,7 @@ async def tale_react(request: TaleReactRequest, guardian: dict = Depends(current
                 answer=request.answer,
                 child_name=request.child_name,
                 child_age=request.child_age,
+                child_avoid=request.child_avoid,
             )
         )
     except MultimodalAIError as exc:

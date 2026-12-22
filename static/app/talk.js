@@ -100,6 +100,7 @@ async function run(id) {
     form.append("file", await shrinkPhoto(talk.file));
     form.append("child_name", childName());
     if (store.data.child.age) form.append("child_age", String(store.data.child.age));
+    form.append("child_avoid", store.data.child.avoid || "");
     form.append("consent_id", store.data.consentId);
     form.append("with_audio", "false");
     form.append("voice", store.data.voice);

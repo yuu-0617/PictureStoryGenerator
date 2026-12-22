@@ -99,8 +99,8 @@
 
     <div class="step" data-step="consent" hidden>
       <h1>絵と声の取り扱い</h1>
-      <p class="lead">お話を作るために、撮影した絵の写真、お子さんの声（文字に変換するため）、「お子さんのこと」に入力した内容を、Google の AI（Gemini）に送信します。</p>
-      <p class="lead">録音した音声そのものは保存しません。完成した紙芝居と写真は見返せるよう保存し、設定からいつでも削除できます。</p>
+      <p class="lead">お話を作るために、撮影した絵の写真、お子さんの声（文字に変換するため）、「お子さんのこと」に入力した内容を、Google の AI（Gemini）に送信します。読み上げの声も、同じ AI で作ります。</p>
+      <p class="lead">録音した音声そのものは保存しません。写真と完成した紙芝居はサーバーに保存し、設定からいつでもまとめて削除できます。あとから見返す画面は、まだありません。</p>
       <label class="check"><input id="consent-check" type="checkbox"><span>保護者として、上記に同意します。</span></label>
       <p class="status" id="consent-status" role="status"></p>
       <button class="primary wide" id="consent-submit">同意して次へ</button>
@@ -300,7 +300,7 @@
     </div>
     <div class="tab" data-panel="rules" hidden>
       <div class="usage-now" id="usage-now"></div>
-      <label>1日に作れる冊数<input id="rule-books" type="number" min="1" max="10" inputmode="numeric"></label>
+      <label>1日に作れる冊数（お試し中は3冊まで）<input id="rule-books" type="number" min="1" max="3" inputmode="numeric"></label>
       <label>画面を見る時間の上限（分）<input id="rule-screen" type="number" min="5" max="120" inputmode="numeric"></label>
       <label>寝る前の時間になる時刻<input id="rule-bedtime" type="time"></label>
       <fieldset class="segmented"><legend>昼 / 寝る前</legend>
@@ -320,7 +320,8 @@
       <a class="secondary wide" href="/static/terms.html" target="_blank" rel="noopener">利用規約</a>
       <button class="secondary wide" id="logout">ログアウト</button>
       <hr>
-      <button class="danger wide" id="delete-data">保存した写真と紙芝居をすべて削除</button>
+      <button class="primary wide" id="consent-again" hidden>もう一度、同意の画面を開く</button>
+      <button class="danger wide" id="delete-data">写真・紙芝居・声をすべて削除</button>
       <button class="danger wide" id="delete-account">アカウントを削除</button>
       <p class="status" id="account-status" role="status"></p>
     </div>

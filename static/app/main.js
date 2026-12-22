@@ -233,6 +233,8 @@ async function submitConsent() {
   if (!$("#consent-check").checked) return status(out, "内容をご確認のうえ、チェックを入れてください", true);
   try {
     await giveConsent();
+    // 「すべて削除」のあとの同意しなおし。声と暗証番号は決めてあるので、すぐ使える
+    if (store.data.setupDone && store.data.pinHash) return goHome();
     nextStep();
   } catch (error) {
     status(out, error.message, true);
@@ -339,7 +341,7 @@ function selectTab(name) {
   $$(".settings .tab").forEach((panel) => { panel.hidden = panel.dataset.panel !== name; });
 }
 
-function openParent(tab = "child") {
+function openParent(tab = store.data.consentId ? "child" : "account") {
   renderChildForm($(".settings [data-child-form]"));
   renderVoicePick($(".settings [data-voice-pick]"));
   $("#today-note").value = store.data.todayNote || "";
@@ -355,6 +357,7 @@ function openParent(tab = "child") {
     <div>今日作った紙芝居<b>${u.books_created ?? 0} / ${u.daily_book_limit ?? "-"}冊</b></div>
     <div>今日の利用時間<b>${Math.round((u.screen_seconds ?? 0) / 60)} / ${u.daily_screen_minutes ?? "-"}分</b></div>`;
   ["#child-status", "#rules-status", "#account-status"].forEach((id) => status($(id), ""));
+  $("#consent-again").hidden = Boolean(store.data.consentId);
   selectTab(tab);
   show("parent");
 }
@@ -380,11 +383,12 @@ async function saveRules() {
 
 async function deleteData() {
   if (!store.data.consentId) return status($("#account-status"), "削除するデータはありません");
-  if (!confirm("保存した写真と紙芝居をすべて削除します。元に戻すことはできません。")) return;
+  if (!confirm("写真・紙芝居・声と、この端末の「お子さんのこと」をすべて削除します。元に戻すことはできません。")) return;
   try {
     await api(`/api/v1/consents/${encodeURIComponent(store.data.consentId)}`, {method: "DELETE"});
-    store.save({consentId: ""});
-    status($("#account-status"), "削除しました。次回のご利用時に、改めて同意をお願いします");
+    store.save({consentId: "", child: {name: "", age: null, likes: "", avoid: ""}, todayNote: ""});
+    openParent("account");
+    status($("#account-status"), "削除しました。また使うときは、もう一度同意をお願いします");
   } catch (error) {
     status($("#account-status"), error.message, true);
   }
@@ -472,14 +476,21 @@ $("#child-save").addEventListener("click", () => {
 $("#rules-save").addEventListener("click", saveRules);
 $("#pin-change").addEventListener("click", () => { pinChangeReturn = true; show("setup"); goStep("pin"); });
 $("#logout").addEventListener("click", logout);
+$("#consent-again").addEventListener("click", () => {
+  $("#consent-check").checked = false;
+  status($("#consent-status"), "");
+  show("setup");
+  goStep("consent");
+});
 $("#delete-data").addEventListener("click", deleteData);
 $("#delete-account").addEventListener("click", deleteAccount);
 $("#enough-back").addEventListener("click", goHome);
 
 $("#pick-picture").addEventListener("click", (event) => {
   unlockAudio();
-  if (!usedUp()) return;
+  if (store.data.consentId && !usedUp()) return;
   event.preventDefault(); // 写真を選ぶ画面を開かない
+  if (!store.data.consentId) return needConsentAgain();
   showEnough();
 });
 $("#picture-input").addEventListener("change", (event) => {

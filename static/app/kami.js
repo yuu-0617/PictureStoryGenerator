@@ -188,6 +188,7 @@ export async function playDrawingStory(story, {image, regions}) {
 
 async function runDrawing(id) {
   const {story: data, image} = drawing;
+  $("#kami-end").hidden = true; // 「もういちど みる」のとき、前の「おしまい」を残さない
   if (!data.ending && data.audio_url_choices && !data.endingsRequested) {
     // 見ているあいだに、2つの結末を裏で作っておく（選んだらすぐ始まる）
     data.endingsRequested = true;
@@ -329,7 +330,7 @@ async function runTale(id) {
         const reply = await api("/api/v1/tales/react", {
           method: "POST",
           json: {consent_id: store.data.consentId, tale_id: t.id, scene_index: i, answer,
-            child_name: childName(), child_age: store.data.child.age}
+            child_name: childName(), child_age: store.data.child.age, child_avoid: store.data.child.avoid}
         });
         if (!alive(id)) return;
         $("#kami-text").textContent = reply.reaction;

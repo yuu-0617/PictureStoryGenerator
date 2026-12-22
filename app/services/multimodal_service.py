@@ -199,6 +199,11 @@ def _age_guide(age: int | None) -> str:
     )
 
 
+def _avoid_rule(child_avoid: str) -> str:
+    avoid = _clean_note(child_avoid)
+    return f"次のものは、言葉としても出さないでください: {avoid}" if avoid else ""
+
+
 def child_profile_block(
     *,
     child_name: str,
@@ -354,6 +359,7 @@ class MultimodalAIService:
         child_name: str = "きみ",
         *,
         child_age: int | None = None,
+        child_avoid: str = "",
     ) -> dict[str, Any]:
         if not self.is_live:
             return {
@@ -378,6 +384,7 @@ class MultimodalAIService:
 {SPEECH_RULE}
 regions には、主な要素（最大5個）それぞれの名前（ひらがな）と、
 絵の中の位置 box_2d [ymin, xmin, ymax, xmax]（0〜1000）を入れてください。
+{_avoid_rule(child_avoid)}
 """.strip()
         system = (
             "あなたは3〜8歳の子どもの絵を大切に受け止める日本語の絵本作家です。"
@@ -644,6 +651,7 @@ reaction と next_question は、それぞれ25文字以内。子どもが自分
         answer: str,
         child_name: str = "きみ",
         child_age: int | None = None,
+        child_avoid: str = "",
     ) -> dict[str, str]:
         """昔話の途中で、子どもの予想を受け止める（答えは明かさない）。"""
         answer = _clean_note(answer, 120)
@@ -662,6 +670,7 @@ reaction と next_question は、それぞれ25文字以内。子どもが自分
 最後は「どうなるかな」「めくって みよう」など、毎回ちがう言い方で続きへつなげてください。
 30文字以内。ひらがなとカタカナだけで、絵本のように文節ごとに空白を入れてください。
 {TALK_STYLE}
+{_avoid_rule(child_avoid)}
 """.strip()
         system = (
             "あなたは小さな子どもと並んで紙芝居を見ている、絵本のキャラクターです。子どもの友だちとして話します。"
@@ -796,6 +805,9 @@ next_question（{NEXT_STYLE}）を作ってください。
         media_type: str = "audio/webm",
     ) -> str:
         del filename  # Gemini receives inline bytes and MIME type.
+        # iPhone の録音は MP4。種類が正しく届かないことがあるので、中身の先頭で決める
+        if audio_bytes[4:8] == b"ftyp":
+            media_type = "audio/mp4"
         if not self.is_live:
             raise MultimodalAIError(
                 "音声認識にはGEMINI_API_KEYが必要です。返答を文字で入力してください。"

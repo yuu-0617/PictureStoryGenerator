@@ -452,6 +452,8 @@ class GeminiTTSService:
     @staticmethod
     def _block_seconds(exc: Exception) -> float:
         """上限の返事の「retry in 13h6m25s」「retry in 42.5s」を秒にする（最大1時間）。"""
+        if re.search(r"retry in [\d.]+ms", str(exc)):
+            return 1.0
         match = re.search(
             r"retry in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?", str(exc)
         )
@@ -460,16 +462,14 @@ class GeminiTTSService:
         hours, minutes, seconds = (float((g or "0").rstrip(".")) for g in match.groups())
         return min(3600.0, hours * 3600 + minutes * 60 + seconds + 1)
 
+    MAX_RATE_WAIT_SECONDS = 45  # 1つの声で、上限が戻るのを待つ合計
+
     @classmethod
-    def _short_retry_delay(cls, exc: Exception) -> float | None:
-        """「数秒後にもう一度」と言われたら、その秒数（20秒より長いなら None）。"""
+    def _retry_delay(cls, exc: Exception) -> float | None:
+        """上限のとき、次に試すまでの秒数（返事に秒数がなければ5秒）。上限でなければ None。"""
         if not cls._is_rate_limited(exc):
             return None
-        match = re.search(r"retry in ([\d.]+)s", str(exc))
-        if not match:
-            return None
-        seconds = float(match.group(1))
-        return seconds if seconds <= 20 else None
+        return cls._block_seconds(exc) if "retry in" in str(exc) else 5.0
 
     @staticmethod
     def _is_rate_limited(exc: Exception) -> bool:
@@ -511,6 +511,7 @@ class GeminiTTSService:
 
         last_error: Exception | None = None
         timeouts = 0
+        waited = 0.0
         for _ in range(4):
             try:
                 pcm, rate = self._call(normalized_text, voice)
@@ -535,9 +536,13 @@ class GeminiTTSService:
                     timeouts += 1
                     if timeouts >= self.MAX_TIMEOUTS:
                         break
-                # 予備のモデルは「1分に10回」まで。少し待てばよいときは待ってやり直す
-                delay = self._short_retry_delay(exc)
+                # 本命も予備も「1分に10回」まで。2家庭が重なると当たるので、戻るまで待つ。
+                # 待ちきれないほど長いときは、上限の中で送り続けずにあきらめる
+                delay = self._retry_delay(exc)
                 if delay is not None:
+                    if waited + delay > self.MAX_RATE_WAIT_SECONDS:
+                        break
+                    waited += delay
                     time.sleep(delay + random.uniform(0.2, 1.5))
         raise AivisSpeechError(
             f"Gemini TTS audio generation failed: {last_error}"

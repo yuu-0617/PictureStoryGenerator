@@ -263,3 +263,29 @@ def test_gemini_tts_gives_up_after_two_timeouts(tmp_path: Path, monkeypatch) -> 
     with pytest.raises(AivisSpeechError):
         GeminiTTSService(client=object()).generate_audio("おしまい。", tmp_path / "a.wav")
     assert len(calls) == 2
+
+
+def test_gemini_tts_waits_for_minute_limit_but_does_not_hammer(tmp_path: Path, monkeypatch) -> None:
+    """2家庭が重なって上限に当たっても、待てば作れる。待ちきれないときは送り続けない。"""
+    slept: list[float] = []
+    monkeypatch.setattr("time.sleep", slept.append)
+    calls = []
+
+    def limited(message, fail_times):
+        calls.clear()
+
+        def call(self, text, voice):
+            calls.append(text)
+            if len(calls) <= fail_times:
+                raise RuntimeError(message)
+            return b"\x00\x00" * 2400, 24000
+
+        monkeypatch.setattr(GeminiTTSService, "_call", call)
+        return GeminiTTSService(client=object())
+
+    limited("429 Please retry in 38s", 1).generate_audio("おしまい。", tmp_path / "a.wav")
+    assert len(calls) == 2 and 39 <= slept[0] < 42
+    with pytest.raises(AivisSpeechError):
+        limited("429 Please retry in 13h6m25s", 9).generate_audio("おしまい。", tmp_path / "b.wav")
+    assert len(calls) == 1
+    assert GeminiTTSService._block_seconds(RuntimeError("Please retry in 512.3ms")) == 1.0
