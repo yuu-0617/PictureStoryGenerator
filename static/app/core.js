@@ -72,6 +72,9 @@ export const store = {
   }
 };
 
+// 「すべて削除」のとき、旧版の置き場所に残った分も消す
+export const forgetOldChild = () => localStorage.removeItem(OLD_CHILD_KEY);
+
 export const childName = () => store.data.child.name || "きみ";
 
 export async function hashPin(pin, salt) {

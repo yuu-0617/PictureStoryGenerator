@@ -1,6 +1,6 @@
 // えほんのたね — 起動・スプラッシュ・はじめての準備・ホーム・暗証番号・設定
 import {
-  $, $$, api, ApiError, store, show, onShow, sleep, play, unlockAudio, filler, helpVoice, keepHelpVoices, hashPin, isBedtime,
+  $, $$, api, ApiError, store, show, onShow, sleep, play, unlockAudio, filler, helpVoice, keepHelpVoices, forgetOldChild, hashPin, isBedtime,
   currentScreen
 } from "./core.js";
 import {startPictureTalk} from "./talk.js";
@@ -387,6 +387,7 @@ async function deleteData() {
   try {
     await api(`/api/v1/consents/${encodeURIComponent(store.data.consentId)}`, {method: "DELETE"});
     store.save({consentId: "", child: {name: "", age: null, likes: "", avoid: ""}, todayNote: ""});
+    forgetOldChild();
     openParent("account");
     status($("#account-status"), "削除しました。また使うときは、もう一度同意をお願いします");
   } catch (error) {
@@ -397,7 +398,7 @@ async function deleteData() {
 async function deleteAccount() {
   const password = prompt("確認のため、パスワードを入れてください");
   if (!password) return;
-  if (!confirm("アカウントと、写真・紙芝居をすべて削除します。元に戻すことはできません。")) return;
+  if (!confirm("アカウントと、写真・紙芝居・声、この端末の「お子さんのこと」をすべて削除します。元に戻すことはできません。")) return;
   try {
     await api("/api/v1/auth/account", {method: "DELETE", json: {password}});
     store.reset();

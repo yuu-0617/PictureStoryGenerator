@@ -302,6 +302,7 @@ def test_consent_analyze_story_list_and_delete(
     )
     assert books_response.status_code == 200
     assert books_response.json()["books"][0]["id"] == book_id
+    assert books_response.json()["books"][0]["child_display_name"] == "きみ"  # 呼び名は記録しない
     assert books_response.json()["books"][0]["experience_mode"] == "day"
 
     delete_response = client.delete(

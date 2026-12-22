@@ -852,7 +852,7 @@ async def _create_story(
             guardian_id=guardian["id"],
             consent_id=request.consent_id,
             analysis_id=request.analysis_id,
-            child_display_name=request.child_name,
+            child_display_name="きみ",  # 呼び名は端末にだけ置く約束なので、記録しない（D-2）
             experience_mode=request.experience_mode,
             child_reply=request.child_reply,
             story=story,

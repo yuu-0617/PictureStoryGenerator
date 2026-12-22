@@ -386,6 +386,7 @@ async function runTale(id) {
   if (mine?.scenes?.length) {
     buttons.unshift(["むかしの おはなしも きく", "soft", async () => {
       $("#kami-end").hidden = true;
+      title(""); // 絵の真ん中の「おしまい」を片づけてから始める
       kami.runId += 1;
       const again = kami.runId;
       await playOriginalEnding(again);
