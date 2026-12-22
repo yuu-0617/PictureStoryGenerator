@@ -443,7 +443,12 @@ class AccountService:
             ).fetchone()
         if row is None:
             raise AccountError("保護者設定が見つかりません")
-        return dict(row)
+        settings = dict(row)
+        settings["daily_book_limit"] = min(settings["daily_book_limit"], self.MAX_DAILY_BOOKS)
+        return settings
+
+    # ベータ中の上限。声のAIは1日100回までで、1家庭が使い切るとほかの家庭が困るため（D-14）
+    MAX_DAILY_BOOKS = 3
 
     def update_settings(
         self,
@@ -454,8 +459,8 @@ class AccountService:
         bedtime_start: str,
         timezone: str,
     ) -> dict[str, Any]:
-        if not 1 <= daily_book_limit <= 10:
-            raise ValueError("1日の冊数は1〜10冊で設定してください")
+        if not 1 <= daily_book_limit <= self.MAX_DAILY_BOOKS:
+            raise ValueError(f"1日の冊数は1〜{self.MAX_DAILY_BOOKS}冊で設定してください")
         if not 5 <= daily_screen_minutes <= 120:
             raise ValueError("画面時間は5〜120分で設定してください")
         if not self.TIME_PATTERN.match(bedtime_start):

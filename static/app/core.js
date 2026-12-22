@@ -72,6 +72,9 @@ export const store = {
   }
 };
 
+// 「すべて削除」のとき、旧版の置き場所に残った分も消す
+export const forgetOldChild = () => localStorage.removeItem(OLD_CHILD_KEY);
+
 export const childName = () => store.data.child.name || "きみ";
 
 export async function hashPin(pin, salt) {
@@ -120,6 +123,18 @@ export function stopVoice() {
 
 // 前もって作った短い声（あいづち等）。声は保護者が選んだもの。
 export const filler = (key) => `/static/voice/${store.data.voice}/${key}.wav`;
+// 困ったときの声は、通信が切れていても鳴るように、先に端末へ読み込んでおく
+const kept = {};
+export function keepHelpVoices() {
+  for (const url of [filler("mou-ikkai"), filler("yobu")]) {
+    if (kept[url]) continue;
+    kept[url] = url;
+    fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject()))
+      .then((blob) => { kept[url] = URL.createObjectURL(blob); })
+      .catch(() => { delete kept[url]; });
+  }
+}
+export const helpVoice = (key) => kept[filler(key)] || filler(key);
 export const HYOSHIGI = "/static/voice/hyoshigi.wav";
 
 export async function synthesize(text) {
@@ -196,6 +211,46 @@ export async function microphone() {
 export function releaseMicrophone() {
   micStream?.getTracks().forEach((track) => track.stop());
   micStream = null;
+}
+
+// 子どもが初めてボタンを押した瞬間に許可の画面が出ると、指が離れて録音できない。
+// 保護者がそばにいる「はい」のときに先に聞いておく（使えなくても、そのまま進む）。
+let micAsked = false;
+export async function askMicrophoneOnce() {
+  if (micAsked) return;
+  try {
+    await microphone();
+    micAsked = true;
+  } catch { /* 文字で入れられるので、ここでは止めない */ } finally {
+    releaseMicrophone(); // 開いたままだと、iPhone の音が小さくなるため
+  }
+}
+
+// 写真を長い辺 1600px までの JPEG にする。iPhone の 2400万画素の写真は、
+// そのままだとサーバーの上限（2000万画素）で断られる。送る時間も短くなる。
+const PHOTO_MAX_EDGE = 1600;
+export async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = PHOTO_MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight);
+    if (!(scale < 1)) return file;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#fff"; // 透明な所が黒くならないように
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+    return blob ? new File([blob], "picture.jpg", {type: "image/jpeg"}) : file;
+  } catch {
+    return file; // 縮められない形式は、これまでどおり元のまま送る
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 // button を押しているあいだ録音し、離したら Blob を返す。

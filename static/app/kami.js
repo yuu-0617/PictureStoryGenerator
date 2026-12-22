@@ -2,7 +2,7 @@
 // 絵は木の枠の中に出し、声が終わったら横へ引き抜いて次の場面へ（自動でめくる）。
 import {
   $, api, ApiError, store, show, sleep, play, stopVoice, unlockAudio, filler, HYOSHIGI, synthesize,
-  holdToRecord, transcribe, releaseMicrophone, childName
+  holdToRecord, transcribe, releaseMicrophone, childName, helpVoice
 } from "./core.js";
 import {session, goHome, mountTane, showEnough, needConsentAgain, refreshUsage} from "./main.js";
 
@@ -95,7 +95,7 @@ async function openStage(firstSrc) {
   const cards = document.querySelectorAll(".kami-card");
   kami.front = cards[0]; kami.back = cards[1];
   kami.front.style.zIndex = 2; kami.back.style.zIndex = 0;
-  for (const el of ["#kami-ask", "#kami-choices", "#kami-end", "#kami-helper", "#kami-type"]) $(el).hidden = true;
+  for (const el of ["#kami-wait", "#kami-ask", "#kami-choices", "#kami-end", "#kami-helper", "#kami-type"]) $(el).hidden = true;
   $("#kami-dream").classList.remove("on");
   $("#kami-text").textContent = "";
   title("");
@@ -136,7 +136,10 @@ async function closing(id, src, nextPrompt, buttons) {
   refreshUsage();
 }
 
-function waitForChoice(choices) {
+// questionUrl: 聞きのがしたとき、吹き出しをさわると もういちど流す声
+function waitForChoice(choices, questionUrl) {
+  const bubble = $("#kami-text");
+  bubble.onclick = () => { unlockAudio(); stopVoice(); play(questionUrl); };
   return new Promise((resolve) => {
     const box = $("#kami-choices");
     box.replaceChildren(...choices.map((choice) => {
@@ -147,7 +150,29 @@ function waitForChoice(choices) {
     }));
     box.hidden = false;
     kami.choice = () => { box.hidden = true; resolve(null); };
-  });
+  }).finally(() => { bubble.onclick = null; });
+}
+
+// 結末を待つあいだ、だまって止まって見えないようにする。
+// 「どうなるかな？」のあともまだなら、少し間をおいて「もうすぐ はじまるよ」を1回だけ。
+// 早くできたときは足さない。そのあとは、たねの子がゆれて待つ。
+async function whileWaiting(id, request) {
+  let ready = false;
+  const settled = request.then(() => { ready = true; }, () => { ready = true; });
+  const tane = mountTane($("#kami-wait-tane"));
+  $("#kami-wait").hidden = false;
+  try {
+    for (const [i, key] of ["tsuzuki", "mousugu"].entries()) {
+      if (i > 0) await Promise.race([settled, sleep(1200)]);
+      if (!alive(id) || (i > 0 && ready)) break;
+      tane.dataset.state = "talking";
+      await play(filler(key));
+      tane.dataset.state = "thinking";
+    }
+    return await request;
+  } finally {
+    if (alive(id)) $("#kami-wait").hidden = true;
+  }
 }
 
 // ---------- 子どもの絵の紙芝居 ----------
@@ -163,13 +188,14 @@ export async function playDrawingStory(story, {image, regions}) {
 
 async function runDrawing(id) {
   const {story: data, image} = drawing;
+  $("#kami-end").hidden = true; // 「もういちど みる」のとき、前の「おしまい」を残さない
   if (!data.ending && data.audio_url_choices && !data.endingsRequested) {
     // 見ているあいだに、2つの結末を裏で作っておく（選んだらすぐ始まる）
     data.endingsRequested = true;
     api("/api/v1/story/prepare-endings", {
       method: "POST",
       json: {consent_id: store.data.consentId, book_id: data.book_id, child_name: childName(),
-        child_age: store.data.child.age, child_avoid: store.data.child.avoid, voice: store.data.voice}
+        child_age: store.data.child.age, child_avoid: store.data.child.avoid}
     }).catch(() => {});
   }
   const main = kami.regions[0]?.label || "ぜんたい";
@@ -189,29 +215,34 @@ async function runDrawing(id) {
   if (!ending && data.audio_url_choices && choices.length === 2 && alive(id)) {
     await pullTo(id, image, "ぜんたい");
     const asking = say(id, data.audio_url_choices, "つぎは どうする？", "ask");
-    const choice = await waitForChoice(choices);
+    const choice = await waitForChoice(choices, data.audio_url_choices);
     if (!choice || !alive(id)) return;
     stopVoice();
     await asking;
     $("#kami-text").textContent = `「${choice}」`;
-    const waitVoice = play(filler("tsuzuki"));
     try {
-      ending = await api("/api/v1/story/continue", {
+      ending = await whileWaiting(id, api("/api/v1/story/continue", {
         method: "POST",
         json: {consent_id: store.data.consentId, book_id: data.book_id, selected_choice: choice,
           child_name: childName(), child_age: store.data.child.age, child_avoid: store.data.child.avoid, voice: store.data.voice}
-      });
+      }));
       data.ending = ending;
+      // セリフの声は、語りを流しているあいだに仕上がる
+      const made = ending;
+      made.characterVoice = api("/api/v1/story/ending-voice", {
+        method: "POST", json: {consent_id: store.data.consentId, book_id: data.book_id}
+      }).then((voice) => voice.audio_url_character).catch(() => null);
     } catch {
       ending = null;
     }
-    await waitVoice;
   }
   if (ending && alive(id)) {
     await pullTo(id, image, "ぜんたい");
     await say(id, ending.audio_url_narrator, ending.ending_text);
     await pullTo(id, image, main);
-    await say(id, ending.audio_url_character, `「${ending.character_line}」`, "line");
+    const lineVoice = await ending.characterVoice;
+    await say(id, lineVoice, `「${ending.character_line}」`, "line");
+    if (!lineVoice && alive(id)) await sleep(2500); // 声がないときも、読める間をおく
   }
   await closing(id, image, (ending || data).next_action_prompt, [
     ["もういちど みる", "soft", () => { kami.runId += 1; const again = kami.runId; runDrawing(again).catch((e) => fail(e, again)); }],
@@ -253,7 +284,7 @@ async function askChild(id, questionText, questionUrl) {
     const result = await kami.rec.promise;
     kami.rec = null;
     if (!alive(id) || !result) return "";
-    if (result.micError) { $("#kami-type").hidden = false; continue; }
+    if (result.micError) { $("#kami-type").hidden = false; play(helpVoice("yobu")); continue; }
     let text = typeof result.text === "string" ? result.text.trim() : "";
     if (!text && result.blob) {
       tane.dataset.state = "thinking";
@@ -299,7 +330,7 @@ async function runTale(id) {
         const reply = await api("/api/v1/tales/react", {
           method: "POST",
           json: {consent_id: store.data.consentId, tale_id: t.id, scene_index: i, answer,
-            child_name: childName(), child_age: store.data.child.age}
+            child_name: childName(), child_age: store.data.child.age, child_avoid: store.data.child.avoid}
         });
         if (!alive(id)) return;
         $("#kami-text").textContent = reply.reaction;
@@ -326,17 +357,15 @@ async function runTale(id) {
   if (answer) {
     $("#kami-text").textContent = `「${answer}」`;
     $("#kami-text").className = "kami-text line";
-    const waitVoice = play(filler("tsuzuki"));
     try {
-      mine = await api("/api/v1/tales/ending", {
+      mine = await whileWaiting(id, api("/api/v1/tales/ending", {
         method: "POST",
         json: {consent_id: store.data.consentId, tale_id: t.id, answer, predictions,
           child_name: childName(), child_age: store.data.child.age, child_avoid: store.data.child.avoid}
-      });
+      }));
     } catch (error) {
       if (error instanceof ApiError && (error.status === 403 || error.status === 429)) throw error;
     }
-    await waitVoice;
   }
   if (!alive(id)) return;
   if (mine?.scenes?.length) {
@@ -357,6 +386,7 @@ async function runTale(id) {
   if (mine?.scenes?.length) {
     buttons.unshift(["むかしの おはなしも きく", "soft", async () => {
       $("#kami-end").hidden = true;
+      title(""); // 絵の真ん中の「おしまい」を片づけてから始める
       kami.runId += 1;
       const again = kami.runId;
       await playOriginalEnding(again);
@@ -408,11 +438,12 @@ $("#rest-close").addEventListener("click", () => {
 });
 
 // ---------- 共通 ----------
-function fail(error, id) {
+async function fail(error, id) {
   if (!alive(id)) return;
   if (error instanceof ApiError && error.status === 403) return needConsentAgain();
   if (error instanceof ApiError && error.status === 429) return showEnough();
-  $("#kami-text").textContent = "ごめんね、うまく いかなかったよ。";
+  await say(id, helpVoice("mou-ikkai"), "あれれ、ちょっと おやすみ してたみたい。もういっかい やってみよう？");
+  if (!alive(id)) return;
   $("#kami-end-row").replaceChildren();
   closing(id, kami.front.querySelector("img").src, "", [["おしまい", "go", finish]]);
 }

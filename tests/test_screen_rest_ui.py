@@ -73,3 +73,15 @@ def test_voice_files_for_both_voices() -> None:
         for key in ("ack-1", "ack-2", "ack-3", "ack-4", "look", "make", "again",
                     "kakunin", "nagaku", "hajimari", "oshimai", "tsuzuki", "gomen", "sample"):
             assert (voice_dir / voice / f"{key}.wav").stat().st_size > 1000, (voice, key)
+
+
+def test_policy_says_what_the_app_really_does() -> None:
+    policy = (STATIC / "privacy.html").read_text(encoding="utf-8")
+    assert "AivisSpeech" not in policy  # 本番の声は Gemini
+    assert "見返す画面と、1冊ずつ削除する画面は、まだありません" in policy
+    terms = (STATIC / "terms.html").read_text(encoding="utf-8")
+    config = (STATIC.parent / "render.yaml").read_text(encoding="utf-8")
+    for text in (policy, terms, config):
+        assert "beta-2026-12-22" in text  # 文面を変えたら、版もそろえる
+    page = _app()
+    assert 'id="consent-again"' in page  # 「すべて削除」のあと、同意しなおせる

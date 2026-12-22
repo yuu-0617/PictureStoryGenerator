@@ -2,10 +2,10 @@
 
 ## 提供形態
 
-- 対象: 保護者が付き添って利用する3〜8歳の子ども、最初は5〜10家庭
+- 対象: 保護者が付き添って利用する3〜8歳の子ども、最初は3〜5家庭
 - 期間: 14日間
 - 料金: 初回検証は無料。継続意向と原価を確認後、有料ベータを案内
-- 上限: 初期値は1日3冊、明るい画面20分。各家庭で引き下げ可能
+- 上限: 初期値は1日3冊（ベータ中の最大）、明るい画面20分
 - 提供価値: 「子どもの絵を親子の会話から1話完結の読み聞かせにする」「終わりがあり、寝る前は画面を伏せられる」
 
 ## 招待コードの発行
@@ -18,34 +18,27 @@ python .\scripts\create_beta_invite.py --label family-01 --max-uses 1 --expires-
 
 招待コードの平文は再表示できないため、パスワード管理ツール等で安全に管理する。SNSや公開ページには掲載しない。
 
-## 今日の限定公開
+## 公開先
 
-Cloudflare Quick Tunnelを使う場合は、AivisSpeech、Web API、HTTPSトンネルを一括起動する。
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\start_public_beta.ps1
-```
-
-表示された `https://...trycloudflare.com/static/demo.html` と、家庭ごとに発行した招待コードを個別に送る。PCが停止・スリープすると利用できず、トンネルを再作成するとURLも変わる。Quick Tunnelは限定テスト専用とし、常設販売には名前付きTunnelまたはクラウドホスティングを使う。
+Render（`render.yaml`）。`main` にマージすると自動で反映される。利用者に送る URL は `https://ehon-no-tane.onrender.com/static/app.html`。
 
 ## 公開環境の必須設定
 
 ```env
 BETA_INVITE_REQUIRED=true
 BETA_ENROLLMENT_OPEN=true
-BETA_TERMS_VERSION=beta-2026-12-16
+BETA_TERMS_VERSION=beta-2026-12-22
 COOKIE_SECURE=true
 ```
 
 - HTTPS以外で公開しない。
 - `.env`、SQLite、アップロード画像、生成音声をWebサーバーから直接一覧表示させない。
 - Geminiは課金設定されたプロジェクトを利用し、データ共有を任意に有効化しない。
-- AivisSpeechを同じホストで運用できない場合は、クラウドTTSへ切り替えるまで公開しない。
 - 日次で `data/app.db` と `data/media` を暗号化バックアップする。
 
 ## 招待文面
 
-> お子さまの絵が、親子の会話から1話だけの読み聞かせになる「おやこ絵本」の限定テストにご招待します。保護者の付き添いが必要です。利用期間は14日間、今回は無料です。登録URL、招待コード、ベータ版の使い方をご確認ください。
+> お子さまの絵が、親子の会話から1話だけの読み聞かせになる「えほんのたね」の限定テストにご招待します。保護者の付き添いが必要です。利用期間は14日間、今回は無料です。登録URL、招待コード、ベータ版の使い方をご確認ください。
 
 ## 毎日確認する指標
 

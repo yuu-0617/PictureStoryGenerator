@@ -279,6 +279,8 @@ hr { border: 0; border-top: 1px solid #eadccf; margin: 24px 0 8px; }
 .kami-text:empty { visibility: hidden; }
 .kami-ask { display: flex; align-items: center; justify-content: center; gap: 16px; width: 100%; max-width: 560px; }
 .tane-slot.small { width: 92px; flex: none; }
+.kami-wait { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.kami-wait[hidden] { display: none; }
 .kami-ask-side { display: grid; gap: 10px; justify-items: center; }
 .kami-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 760px; }
 .kami-choices button { min-height: 92px; padding: 12px; border-radius: 24px; border: 4px solid #fff; font-size: 1.15rem; font-weight: 800; line-height: 1.4; color: #fff; background: var(--orange); box-shadow: 0 7px 0 var(--orange-d); }
@@ -492,3 +494,45 @@ img, svg { -webkit-user-drag: none; }
 .voice-card { border: 1.5px solid #e2d4c6; box-shadow: none; }
 .voice-card[aria-pressed="true"] { border-color: var(--ink); box-shadow: none; background: #fffaf0; }
 .primary { border-radius: 12px; }
+
+/* ===== ベータ前の見直し（D-15） ===== */
+/* 長押しの指がずれても、下の保護者用ボタンに当たらないように離す */
+.talk-bottom .helper-row { margin-top: 30px; }
+/* お話の途中で押してしまわないよう、とじるボタンは控えめに */
+.talk .round-btn, .kami .round-btn { border: 1.5px solid #c4ab95; color: #8a6f5e; }
+.voice-card[aria-pressed="true"] { border: 3px solid var(--ink); background: #ffeeda; }
+.voice-card .picked { display: none; margin-left: 10px; font-style: normal; font-size: .78rem; font-weight: 700; color: #a34d1c; }
+.voice-card[aria-pressed="true"] .picked { display: inline; }
+.danger-zone { margin-top: 44px; padding-top: 20px; border-top: 2px solid #e2c9b8; }
+.danger-zone h2 { margin: 0 0 4px; font-size: 1rem; color: #b2463a; }
+.danger-zone .danger + .danger { margin-top: 26px; }
+.kami-choices button { word-break: keep-all; overflow-wrap: anywhere; }
+.talk .bubble.big, .talk .child-bubble { flex-shrink: 0; }
+@media (max-height: 900px) and (orientation: portrait) {
+  .talk-stage .tane-slot { width: min(15vh, 128px); }
+  .talk-bottom .helper-row { flex-wrap: nowrap; gap: 6px; }
+  .talk-bottom .helper-row button { padding: 9px 10px; font-size: .8rem; white-space: nowrap; }
+}
+/* Safari の上下のバーがあると画面が低くなる。吹き出しとマイクが重ならないように詰める */
+@media (max-height: 740px) and (orientation: portrait) {
+  .talk-stage { gap: 8px; }
+  .talk-stage .tane-slot { width: min(15vh, 104px); }
+  .talk .bubble.big { padding: 10px 16px; font-size: 1.1rem; }
+  .talk .child-bubble { padding: 4px 12px; font-size: .95rem; }
+  .talk .hold-mic { width: 100px; height: 100px; }
+  .talk .hold-mic .ico.mic { width: 38px; height: 38px; }
+  .talk .hold-mic small { font-size: .66rem; }
+  .talk-bottom .helper-row { flex-wrap: nowrap; gap: 6px; margin-top: 24px; }
+  .talk-bottom .helper-row button { padding: 8px 9px; font-size: .76rem; white-space: nowrap; }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  .talk-stage .tane-slot { width: 58px; }
+  .talk-top .talk-thumb { width: 46px; height: 46px; }
+  .talk .think-dots { display: none; }
+  .talk .hold-mic { width: 88px; height: 88px; }
+  .talk .hold-mic small { font-size: .58rem; }
+}
+@media (max-width: 340px) {
+  .talk-bottom .helper-row { gap: 4px; }
+  .talk-bottom .helper-row button { padding: 8px 6px; font-size: .7rem; }
+}

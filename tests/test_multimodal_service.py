@@ -241,7 +241,8 @@ def test_speech_text_is_separate_from_hiragana_text():
     assert story["scenes"][0] == {"text": "すてきな え！", "speech": "すてきな絵！", "focus": "ぜんたい"}
     assert story["title_speech"] == "猫の散歩"
     assert story["character_line_speech"] == "行こう！"
-    assert story["choices_speech"].startswith("つぎは どうする？")  # なければ作る
+    line = story["choices_speech"]  # なければ作る。ボタンの色で言う
+    assert 0 <= line.find("オレンジ") < line.find(story["choices"][0]) < line.find("水色") < line.find(story["choices"][1])
     assert "_speech" in client.calls[0]["contents"]
 
 
