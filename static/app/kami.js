@@ -30,6 +30,8 @@ function planShots(scenes) {
     return label;
   });
 }
+const MAX_ZOOM = 2.6;
+
 function focusTransform(img, label, drift = 1) {
   const win = $("#kami-window");
   const W = win.clientWidth, H = win.clientHeight;
@@ -42,10 +44,19 @@ function focusTransform(img, label, drift = 1) {
   const region = kami.regions.find((r) => r.label === label) || SIDES.find((r) => r.label === label);
   let z = 1, cx = dw / 2, cy = dh / 2;
   if (region) {
-    const [y0, x0, y1, x1] = region.box_2d.map((v) => v / 1000);
-    const bw = (x1 - x0) * dw, bh = (y1 - y0) * dh;
-    cx = (x0 + x1) / 2 * dw; cy = (y0 + y1) / 2 * dh;
-    z = Math.max(1, Math.min(2.6, Math.min(W / (bw * 1.45), H / (bh * 1.45))));
+    const zoomFor = ([y0, x0, y1, x1], margin) =>
+      Math.min(W / ((x1 - x0) * dw * margin), H / ((y1 - y0) * dh * margin));
+    let box = region.box_2d.map((v) => v / 1000);
+    let fitZoom = zoomFor(box, 1.45);
+    const hero = kami.regions[0];
+    if (fitZoom > MAX_ZOOM && hero && hero !== region) {
+      // 草やボールのように小さい物だけに寄ると、主役の顔が切れて余白ばかりになる。主役も入る広さで見せる
+      const h = hero.box_2d.map((v) => v / 1000);
+      box = [Math.min(box[0], h[0]), Math.min(box[1], h[1]), Math.max(box[2], h[2]), Math.max(box[3], h[3])];
+      fitZoom = zoomFor(box, 1.12);
+    }
+    cx = (box[1] + box[3]) / 2 * dw; cy = (box[0] + box[2]) / 2 * dh;
+    z = Math.max(1, Math.min(MAX_ZOOM, fitZoom));
   }
   z *= drift;
   const fit = (size, view, center) => (size * z >= view
