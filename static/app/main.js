@@ -20,6 +20,40 @@ function status(el, message, error = false) {
   el.classList.toggle("error", Boolean(error));
 }
 
+// 保存できたことを、押したボタンそのもので知らせる
+const savedTimers = new Map();
+function resetSaved(button) {
+  clearTimeout(savedTimers.get(button));
+  savedTimers.delete(button);
+  button.textContent = "保存する";
+  button.classList.remove("saved");
+}
+function showSaved(button) {
+  resetSaved(button);
+  button.textContent = "✓ 保存しました";
+  button.classList.add("saved");
+  savedTimers.set(button, setTimeout(() => resetSaved(button), 2500));
+}
+
+// 規約・プライバシーポリシー・使い方を、アプリの上に重ねて開く
+const DOC_LINK = 'a[href="/static/terms.html"], a[href="/static/privacy.html"], a[href="/static/beta-guide.html"]';
+document.addEventListener("click", (event) => {
+  const link = event.target.closest?.(DOC_LINK);
+  const sheet = $("#doc-sheet");
+  if (!link || !sheet.showModal) return; // 古い端末では、これまでどおり別のページで開く
+  event.preventDefault();
+  $("#doc-title").textContent = link.textContent;
+  $("#doc-frame").src = link.getAttribute("href");
+  sheet.showModal();
+});
+$("#doc-frame").addEventListener("load", () => {
+  const page = $("#doc-frame").contentDocument;
+  page?.querySelector(".back")?.remove(); // 枠の中でアプリが開き直されないように
+  const heading = page?.querySelector("h1")?.textContent;
+  if (heading) $("#doc-title").textContent = heading;
+});
+$("#doc-close").addEventListener("click", () => $("#doc-sheet").close());
+
 // ---------- この子のこと（入力欄） ----------
 function renderChildForm(root) {
   const c = store.data.child;
@@ -367,17 +401,25 @@ function openParent(tab = store.data.consentId ? "child" : "account") {
   const mode = $(`input[name=mode][value="${store.data.mode}"]`);
   if (mode) mode.checked = true;
   $("#acc-current").textContent = session.guardian?.email || "";
-  const u = session.usage || {};
-  $("#usage-now").innerHTML = `
-    <div>今日作った紙芝居<b>${u.books_created ?? 0} / ${u.daily_book_limit ?? "-"}冊</b></div>
-    <div>今日の利用時間<b>${Math.round((u.screen_seconds ?? 0) / 60)} / ${u.daily_screen_minutes ?? "-"}分</b></div>`;
+  paintUsage();
+  ["#child-save", "#rules-save"].forEach((id) => resetSaved($(id)));
   ["#child-status", "#rules-status", "#account-status"].forEach((id) => status($(id), ""));
   $("#consent-again").hidden = Boolean(store.data.consentId);
   selectTab(tab);
   show("parent");
 }
 
+function paintUsage() {
+  const u = session.usage || {};
+  $("#usage-now").innerHTML = `
+    <div>今日作った紙芝居<b>${u.books_created ?? 0} / ${u.daily_book_limit ?? "-"}冊</b></div>
+    <div>今日の利用時間<b>${Math.round((u.screen_seconds ?? 0) / 60)} / ${u.daily_screen_minutes ?? "-"}分</b></div>`;
+}
+
 async function saveRules() {
+  const button = $("#rules-save");
+  button.disabled = true;
+  status($("#rules-status"), "");
   try {
     session.settings = await api("/api/v1/settings", {
       method: "PUT",
@@ -390,9 +432,13 @@ async function saveRules() {
     });
     store.save({mode: $("input[name=mode]:checked")?.value || "auto"});
     await refreshUsage();
-    status($("#rules-status"), "保存しました");
+    paintUsage(); // 上の「今日の冊数・時間」にも、すぐ出す
+    showSaved(button);
   } catch (error) {
+    resetSaved(button);
     status($("#rules-status"), error.message, true);
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -487,7 +533,7 @@ $$(".tabs [data-tab]").forEach((tab) => tab.addEventListener("click", () => sele
 $("#parent-close").addEventListener("click", () => { unlockAudio(); goHome(); });
 $("#child-save").addEventListener("click", () => {
   store.save({child: readChildForm($(".settings [data-child-form]")), todayNote: $("#today-note").value.trim()});
-  status($("#child-status"), "保存しました");
+  showSaved($("#child-save"));
 });
 $("#rules-save").addEventListener("click", saveRules);
 $("#pin-change").addEventListener("click", () => { pinChangeReturn = true; show("setup"); goStep("pin"); });

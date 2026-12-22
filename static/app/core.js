@@ -106,6 +106,7 @@ export function unlockAudio() {
 let playToken = 0;
 export function play(url) {
   const token = ++playToken;
+  player.onended?.(); // 前の声を待っている所を、待たせたままにしない
   return new Promise((resolve) => {
     if (!url) return resolve();
     const done = () => {

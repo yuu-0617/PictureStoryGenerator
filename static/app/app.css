@@ -43,9 +43,13 @@ img { max-width: 100%; }
 .tane .leaf { transform-origin: 100px 62px; }
 .tane[data-state="talking"] .leaf, .tane[data-state="listening"] .leaf { animation: leaf 1s ease-in-out infinite; }
 @keyframes leaf { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
-.tane .eyes { animation: blink 4.5s infinite; transform-origin: 100px 112px; }
-@keyframes blink { 0%,94%,100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
-.tane[data-state="sleep"] .eyes { transform: scaleY(.12); animation: none; }
+/* 目は縮めず、閉じた目の線に切り替える（縮めると、つぶれて見える） */
+.tane .eyes { animation: blinkOpen 4.5s step-end infinite; }
+.tane .eyes-closed { opacity: 0; animation: blinkClosed 4.5s step-end infinite; }
+@keyframes blinkOpen { 0%,100% { opacity: 1; } 95% { opacity: 0; } 98.5% { opacity: 1; } }
+@keyframes blinkClosed { 0%,100% { opacity: 0; } 95% { opacity: 1; } 98.5% { opacity: 0; } }
+.tane[data-state="sleep"] .eyes { opacity: 0; animation: none; }
+.tane[data-state="sleep"] .eyes-closed { opacity: 1; animation: none; }
 .think-dots { display: flex; gap: 10px; height: 18px; justify-content: center; visibility: hidden; }
 .think-dots.on { visibility: visible; }
 .think-dots i { width: 14px; height: 14px; border-radius: 50%; background: #e8a35f; animation: dot 1s infinite; }
@@ -70,10 +74,12 @@ img { max-width: 100%; }
 }
 .splash-icon .s-leaf { transform-box: fill-box; transform-origin: 50% 100%; animation: leafOnce 1s ease-in-out .75s; }
 @keyframes leafOnce { 0%,100% { transform: rotate(0); } 30% { transform: rotate(-10deg); } 65% { transform: rotate(6deg); } }
-.splash-icon .s-eyes { transform-box: fill-box; transform-origin: 50% 50%; animation: blinkOnce .26s ease-in-out 1.35s; }
-@keyframes blinkOnce { 0%,100% { transform: scaleY(1); } 50% { transform: scaleY(.1); } }
+.splash-icon .s-eyes { animation: hideOnce .18s step-end 1.35s; }
+.splash-icon .s-eyes-closed { opacity: 0; animation: showOnce .18s step-end 1.35s; }
+@keyframes hideOnce { 0% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes showOnce { 0% { opacity: 1; } 100% { opacity: 0; } }
 /* 2回目からは、弾むだけ（短く） */
-.splash.quick .splash-icon .s-leaf, .splash.quick .splash-icon .s-eyes { animation: none; }
+.splash.quick .splash-icon .s-leaf, .splash.quick .splash-icon .s-eyes, .splash.quick .splash-icon .s-eyes-closed { animation: none; }
 .splash-from {
   position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 28px); margin: 0;
   display: grid; justify-items: center; gap: 2px; text-align: center;
@@ -537,3 +543,12 @@ img, svg { -webkit-user-drag: none; }
   .talk-bottom .helper-row button { padding: 8px 6px; font-size: .7rem; }
 }
 .call-chips .note { flex-basis: 100%; min-height: 1.4em; margin: 2px 0 0; }
+
+/* ===== 使ってみた声からの見直し（D-17） ===== */
+.primary.saved { background: #2f7d4f; color: #fff; }
+.how { margin: 4px 0 16px; padding-left: 1.4em; text-align: left; line-height: 1.8; }
+.doc-sheet { width: 100%; max-width: 720px; height: 100%; max-height: 100%; margin: 0 auto; padding: 0; border: 0; background: #fffaf1; }
+.doc-sheet[open] { display: flex; flex-direction: column; }
+.doc-sheet header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 10px; border-bottom: 1px solid #e2d4c6; }
+.doc-sheet header button { flex: none; padding: 12px 20px; border: 0; border-radius: 999px; background: #3d2c22; color: #fff; font: inherit; font-weight: 700; }
+.doc-sheet iframe { flex: 1; width: 100%; border: 0; }
