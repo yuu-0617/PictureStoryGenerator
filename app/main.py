@@ -210,6 +210,7 @@ class StoryContinuationRequest(BaseModel):
     child_name: str = "きみ"
     child_age: int | None = Field(default=None, ge=2, le=9)
     child_avoid: str = Field(default="", max_length=60)
+    today_note: str = Field(default="", max_length=60)  # 最後のひとことに使うだけ。残さない
     voice: Literal["Puck", "Achernar"] | None = None
 
 
@@ -945,7 +946,9 @@ ENDING_CACHE_SECONDS = 30 * 60
 _ending_tasks: dict[tuple[str, str], tuple[float, asyncio.Task]] = {}
 
 
-async def _write_ending(book: dict, choice: str, child_name: str, child_age, child_avoid) -> dict:
+async def _write_ending(
+    book: dict, choice: str, child_name: str, child_age, child_avoid, today_note: str = ""
+) -> dict:
     """結末の文章だけを作る（声は、子どもが選んだ方だけ _voice_ending で作る）。"""
     return await run_in_threadpool(
         lambda: multimodal_service.continue_story(
@@ -955,6 +958,7 @@ async def _write_ending(book: dict, choice: str, child_name: str, child_age, chi
             child_name=child_name,
             child_age=child_age,
             child_avoid=child_avoid,
+            today_note=today_note,
         )
     )
 
@@ -1017,6 +1021,7 @@ class PrepareEndingsRequest(BaseModel):
     child_name: str = "きみ"
     child_age: int | None = Field(default=None, ge=2, le=9)
     child_avoid: str = Field(default="", max_length=60)
+    today_note: str = Field(default="", max_length=60)  # 最後のひとことに使うだけ。残さない
 
 
 @app.post("/api/v1/story/prepare-endings", status_code=202)
@@ -1036,7 +1041,8 @@ async def prepare_endings(
             continue
         task = asyncio.create_task(
             _write_ending(
-                book, choice, request.child_name, request.child_age, request.child_avoid
+                book, choice, request.child_name, request.child_age, request.child_avoid,
+                request.today_note,
             )
         )
         task.add_done_callback(lambda t: t.cancelled() or t.exception())  # 失敗は選んだときに作り直す
@@ -1202,6 +1208,7 @@ async def continue_story(
             ending = await _write_ending(
                 book, request.selected_choice,
                 request.child_name, request.child_age, request.child_avoid,
+                request.today_note,
             )
         except MultimodalAIError as exc:
             raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc

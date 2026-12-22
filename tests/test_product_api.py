@@ -71,8 +71,10 @@ class FakeMultimodalService:
         child_name: str,
         child_age: int | None = None,
         child_avoid: str = "",
+        today_note: str = "",
     ) -> dict:
         self.last_profile = {"age": child_age, "avoid": child_avoid}
+        self.ending_notes = [*getattr(self, "ending_notes", []), today_note]
         self.ending_calls = getattr(self, "ending_calls", 0) + 1
         assert title and story_text and child_name
         return {
@@ -262,7 +264,7 @@ def test_consent_analyze_story_list_and_delete(
     prepare = client.post(
         "/api/v1/story/prepare-endings",
         json={"consent_id": consent_id, "book_id": book_id, "child_name": "そら",
-              "child_age": 4, "child_avoid": "おばけ"},
+              "child_age": 4, "child_avoid": "おばけ", "today_note": "このあとごはん"},
     )
     assert prepare.status_code == 202
     assert prepare.json() == {"preparing": 2}
@@ -281,6 +283,7 @@ def test_consent_analyze_story_list_and_delete(
     )
     assert ending_response.status_code == 200
     assert fake_ai.last_profile == {"age": 4, "avoid": "おばけ"}
+    assert fake_ai.ending_notes == ["このあとごはん"] * 2  # 最後のひとことに使う
     assert ending_response.json()["selected_choice"] == "星へ進む"
     assert "星へ進む" in ending_response.json()["ending_text"]
     assert fake_ai.ending_calls == 2  # 先に作った分を使い、作り直していない

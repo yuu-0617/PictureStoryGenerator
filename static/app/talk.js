@@ -212,6 +212,7 @@ async function makeStory(id) {
       voice: store.data.voice
     }
   });
+  story.todayNote = store.data.todayNote || ""; // 結末の最後のひとことにも使う（画面を閉じたら消える）
   store.save({todayNote: ""}); // きょうのひとことは1回だけ
   await waiting;
   if (!alive(id)) return;

@@ -207,17 +207,39 @@ export function isBedtime(settings) {
 }
 
 // ---------- 押しているあいだだけ聞く ----------
+// iPhone は、マイクが開いているあいだ「通話中」の扱いになり、音量が通話用に変わる。
+// だから、エコー消し（通話用の処理）は使わず、押しているあいだだけ開く。声は録音中に流さないので、エコーは出ない。
 let micStream = null;
+let micOpening = null; // 許可を待つあいだに押し直されても、2つ開かない
+let pressCount = 0;
+
+// iPhone に、いまの音の使い方を伝える（対応していないブラウザでは何もしない）
+function audioMode(type) {
+  try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* 伝えられなくても録音はできる */ }
+}
 
 export async function microphone() {
   if (micStream?.active) return micStream;
-  micStream = await navigator.mediaDevices.getUserMedia({audio: true});
-  return micStream;
+  micOpening ||= (async () => {
+    audioMode("play-and-record");
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false}});
+      return micStream;
+    } catch (error) {
+      audioMode("playback");
+      throw error;
+    } finally {
+      micOpening = null;
+    }
+  })();
+  return micOpening;
 }
 
 export function releaseMicrophone() {
-  micStream?.getTracks().forEach((track) => track.stop());
+  if (!micStream) return;
+  micStream.getTracks().forEach((track) => track.stop());
   micStream = null;
+  audioMode("playback"); // ふつうの音量に戻す。マイクを止めたあとでないと戻らない
 }
 
 // 子どもが初めてボタンを押した瞬間に許可の画面が出ると、指が離れて録音できない。
@@ -283,13 +305,16 @@ export function holdToRecord(button, hooks = {}) {
     stopVoice();
     hooks.onPress?.();
     pressedAt = performance.now();
+    const mine = ++pressCount;
     try {
       const stream = await microphone();
-      if (!button.classList.contains("pressed")) { hooks.onRelease?.(); return; }
+      if (mine !== pressCount) return; // 押し直された。新しいほうが録音する
+      if (!button.classList.contains("pressed")) { releaseMicrophone(); hooks.onRelease?.(); return; }
       chunks = [];
       rec = new MediaRecorder(stream);
       rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
+        releaseMicrophone(); // 返事の声を流す前に閉じる
         hooks.onRelease?.();
         if (performance.now() - pressedAt < 600) {
           hooks.onTooShort?.();
@@ -299,6 +324,7 @@ export function holdToRecord(button, hooks = {}) {
       };
       rec.start();
     } catch {
+      releaseMicrophone();
       button.classList.remove("pressed");
       hooks.onRelease?.();
       finish({micError: true});
@@ -316,6 +342,7 @@ export function holdToRecord(button, hooks = {}) {
     promise,
     cancel(value = null) {
       if (rec?.state === "recording") { rec.onstop = null; rec.stop(); }
+      releaseMicrophone();
       button.classList.remove("pressed");
       hooks.onRelease?.();
       finish(value);
