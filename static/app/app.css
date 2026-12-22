@@ -536,3 +536,4 @@ img, svg { -webkit-user-drag: none; }
   .talk-bottom .helper-row { gap: 4px; }
   .talk-bottom .helper-row button { padding: 8px 6px; font-size: .7rem; }
 }
+.call-chips .note { flex-basis: 100%; min-height: 1.4em; margin: 2px 0 0; }
