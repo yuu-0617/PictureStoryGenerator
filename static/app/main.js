@@ -1,6 +1,6 @@
 // えほんのたね — 起動・スプラッシュ・はじめての準備・ホーム・暗証番号・設定
 import {
-  $, $$, api, ApiError, store, show, onShow, sleep, play, unlockAudio, filler, hashPin, isBedtime,
+  $, $$, api, ApiError, store, show, onShow, sleep, play, unlockAudio, filler, helpVoice, keepHelpVoices, hashPin, isBedtime,
   currentScreen
 } from "./core.js";
 import {startPictureTalk} from "./talk.js";
@@ -284,6 +284,7 @@ export function goHome() {
   tane.dataset.state = "idle";
   $("#home-bubble").textContent = night ? `${store.data.child.name || ""}${store.data.child.name ? "、" : ""}ねる まえの おはなし しよう` : `${store.data.child.name ? `${store.data.child.name}、` : ""}なにして あそぶ？`;
   show("home");
+  keepHelpVoices();
   refreshUsage();
 }
 
@@ -294,7 +295,8 @@ export function usedUp() {
 }
 
 export function showEnough(message) {
-  if (!message) play(filler("oshimai")); // 文字が読めなくても、終わりだと分かるように
+  // 文字が読めなくても分かるように。message があるのは、おうちの人を呼んでほしいとき
+  play(message ? helpVoice("yobu") : filler("oshimai"));
   mountTane($("#enough-tane")).dataset.state = "sleep";
   $("#enough-msg").innerHTML = message || "きょうは ここまで。<br>また あした あそぼうね";
   show("enough");

@@ -2,7 +2,7 @@
 // 絵は木の枠の中に出し、声が終わったら横へ引き抜いて次の場面へ（自動でめくる）。
 import {
   $, api, ApiError, store, show, sleep, play, stopVoice, unlockAudio, filler, HYOSHIGI, synthesize,
-  holdToRecord, transcribe, releaseMicrophone, childName
+  holdToRecord, transcribe, releaseMicrophone, childName, helpVoice
 } from "./core.js";
 import {session, goHome, mountTane, showEnough, needConsentAgain, refreshUsage} from "./main.js";
 
@@ -172,7 +172,7 @@ async function runDrawing(id) {
     api("/api/v1/story/prepare-endings", {
       method: "POST",
       json: {consent_id: store.data.consentId, book_id: data.book_id, child_name: childName(),
-        child_age: store.data.child.age, child_avoid: store.data.child.avoid, voice: store.data.voice}
+        child_age: store.data.child.age, child_avoid: store.data.child.avoid}
     }).catch(() => {});
   }
   const main = kami.regions[0]?.label || "ぜんたい";
@@ -256,7 +256,7 @@ async function askChild(id, questionText, questionUrl) {
     const result = await kami.rec.promise;
     kami.rec = null;
     if (!alive(id) || !result) return "";
-    if (result.micError) { $("#kami-type").hidden = false; continue; }
+    if (result.micError) { $("#kami-type").hidden = false; play(helpVoice("yobu")); continue; }
     let text = typeof result.text === "string" ? result.text.trim() : "";
     if (!text && result.blob) {
       tane.dataset.state = "thinking";
@@ -411,11 +411,12 @@ $("#rest-close").addEventListener("click", () => {
 });
 
 // ---------- 共通 ----------
-function fail(error, id) {
+async function fail(error, id) {
   if (!alive(id)) return;
   if (error instanceof ApiError && error.status === 403) return needConsentAgain();
   if (error instanceof ApiError && error.status === 429) return showEnough();
-  $("#kami-text").textContent = "ごめんね、うまく いかなかったよ。";
+  await say(id, helpVoice("mou-ikkai"), "あれれ、ちょっと おやすみ してたみたい。もういっかい やってみよう？");
+  if (!alive(id)) return;
   $("#kami-end-row").replaceChildren();
   closing(id, kami.front.querySelector("img").src, "", [["おしまい", "go", finish]]);
 }

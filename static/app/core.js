@@ -120,6 +120,18 @@ export function stopVoice() {
 
 // 前もって作った短い声（あいづち等）。声は保護者が選んだもの。
 export const filler = (key) => `/static/voice/${store.data.voice}/${key}.wav`;
+// 困ったときの声は、通信が切れていても鳴るように、先に端末へ読み込んでおく
+const kept = {};
+export function keepHelpVoices() {
+  for (const url of [filler("mou-ikkai"), filler("yobu")]) {
+    if (kept[url]) continue;
+    kept[url] = url;
+    fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject()))
+      .then((blob) => { kept[url] = URL.createObjectURL(blob); })
+      .catch(() => { delete kept[url]; });
+  }
+}
+export const helpVoice = (key) => kept[filler(key)] || filler(key);
 export const HYOSHIGI = "/static/voice/hyoshigi.wav";
 
 export async function synthesize(text) {

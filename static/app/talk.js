@@ -3,7 +3,7 @@
 //      → キャラクターが答えを声でくり返して受け止める（違ったら「✖ ちがうよ」）→ 最大3往復 → 紙芝居
 import {
   $, api, ApiError, store, show, sleep, play, stopVoice, unlockAudio, filler, synthesize,
-  holdToRecord, transcribe, releaseMicrophone, isBedtime, childName, askMicrophoneOnce, shrinkPhoto, currentScreen
+  holdToRecord, transcribe, releaseMicrophone, isBedtime, childName, askMicrophoneOnce, shrinkPhoto, currentScreen, helpVoice
 } from "./core.js";
 import {session, goHome, mountTane, showEnough, needConsentAgain, refreshUsage} from "./main.js";
 import {playDrawingStory, openRest} from "./kami.js";
@@ -63,6 +63,7 @@ async function hear(id) {
     if (result.micError) {
       $("#talk-type").hidden = false;
       aiSays("マイクが つかえないみたい。おうちの人が もじで いれてね。");
+      play(helpVoice("yobu"));
       continue;
     }
     if (typeof result.text === "string") return {text: result.text.trim()};
@@ -77,12 +78,16 @@ async function hear(id) {
   }
 }
 
-function handleError(error, id) {
+async function handleError(error, id) {
   if (!alive(id)) return;
   if (error instanceof ApiError && error.status === 403) return needConsentAgain();
   if (error instanceof ApiError && error.status === 429) return showEnough();
-  setTane("idle");
-  aiSays("ごめんね、うまく いかなかったよ。もういちど ためしてね。");
+  aiSays("あれれ、ちょっと おやすみ してたみたい。もういっかい やってみよう？");
+  setTane("talking");
+  await Promise.all([play(helpVoice("mou-ikkai")), sleep(2500)]);
+  if (!alive(id)) return;
+  closeTalk(false);
+  show("confirm-pic"); // 同じ絵で「うん」を押せば、やり直せる
 }
 
 async function run(id) {

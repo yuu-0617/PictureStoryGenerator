@@ -892,16 +892,15 @@ async def create_story(
     return await _create_story(request, guardian)
 
 
-# 結末は紙芝居を見ているあいだに、2つとも先に作っておく（選んだらすぐ始められる）。
-# 1台で動かしているので、サーバーのメモリに置く。選ばれなかった方の声は消す。
+# 結末の文章は紙芝居を見ているあいだに2つとも作っておき、声は選ばれた方だけ作る（D-12）。
+# 1台で動かしているので、サーバーのメモリに置く。
 ENDING_CACHE_SECONDS = 30 * 60
 _ending_tasks: dict[tuple[str, str], tuple[float, asyncio.Task]] = {}
 
 
-async def _make_ending(
-    book: dict, choice: str, child_name: str, child_age, child_avoid, voice: str | None = None
-) -> dict:
-    ending = await run_in_threadpool(
+async def _write_ending(book: dict, choice: str, child_name: str, child_age, child_avoid) -> dict:
+    """結末の文章だけを作る（声は、子どもが選んだ方だけ _voice_ending で作る）。"""
+    return await run_in_threadpool(
         lambda: multimodal_service.continue_story(
             title=book["title"],
             story_text=book["story_text"],
@@ -911,6 +910,9 @@ async def _make_ending(
             child_avoid=child_avoid,
         )
     )
+
+
+async def _voice_ending(ending: dict, voice: str | None = None) -> tuple[str, str]:
     narrator_url, character_url = await asyncio.gather(
         _synthesize(ending.get("narration_speech") or ending["narration"], "narrator", "ending_narrator"),
         _synthesize(
@@ -918,25 +920,13 @@ async def _make_ending(
             "character", "ending_character", voice,
         ),
     )
-    return {"ending": ending, "narrator_url": narrator_url, "character_url": character_url}
-
-
-def _discard_ending_task(task: asyncio.Task) -> None:
-    """使わない結末の声を消す（作り途中なら、できあがってから消す）。"""
-
-    def cleanup(done: asyncio.Task) -> None:
-        if done.cancelled() or done.exception() is not None:
-            return
-        for key in ("narrator_url", "character_url"):
-            (AUDIO_DIR / Path(done.result()[key]).name).unlink(missing_ok=True)
-
-    task.add_done_callback(cleanup)
+    return narrator_url, character_url
 
 
 def _purge_old_endings() -> None:
     limit = time.monotonic() - ENDING_CACHE_SECONDS
     for key in [k for k, (at, _) in _ending_tasks.items() if at < limit]:
-        _discard_ending_task(_ending_tasks.pop(key)[1])
+        _ending_tasks.pop(key)
 
 
 async def _load_day_book(consent_id: str, book_id: str, guardian: dict) -> dict:
@@ -957,7 +947,6 @@ class PrepareEndingsRequest(BaseModel):
     child_name: str = "きみ"
     child_age: int | None = Field(default=None, ge=2, le=9)
     child_avoid: str = Field(default="", max_length=60)
-    voice: Literal["Puck", "Achernar"] | None = None
 
 
 @app.post("/api/v1/story/prepare-endings", status_code=202)
@@ -965,7 +954,7 @@ async def prepare_endings(
     request: PrepareEndingsRequest,
     guardian: dict = Depends(current_guardian),
 ):
-    """紙芝居が始まったら呼ぶ。2つの結末を裏で作り始め、すぐ返す。"""
+    """紙芝居が始まったら呼ぶ。2つの結末の文章を裏で作り始め、すぐ返す（声はまだ作らない）。"""
     book = await _load_day_book(request.consent_id, request.book_id, guardian)
     if book.get("ending_text"):  # もう選んで結末ができている
         return {"preparing": 0}
@@ -976,9 +965,8 @@ async def prepare_endings(
         if key in _ending_tasks:
             continue
         task = asyncio.create_task(
-            _make_ending(
-                book, choice, request.child_name, request.child_age, request.child_avoid,
-                request.voice,
+            _write_ending(
+                book, choice, request.child_name, request.child_age, request.child_avoid
             )
         )
         task.add_done_callback(lambda t: t.cancelled() or t.exception())  # 失敗は選んだときに作り直す
@@ -1126,28 +1114,24 @@ async def continue_story(
         )
     if request.selected_choice not in book["choices"]:
         raise HTTPException(status_code=422, detail="この作品にない選択肢です")
-    prepared = None
+    ending = None
     cached = _ending_tasks.pop((request.book_id, request.selected_choice), None)
     for choice in book["choices"]:
-        other = _ending_tasks.pop((request.book_id, choice), None)
-        if other:
-            _discard_ending_task(other[1])
+        _ending_tasks.pop((request.book_id, choice), None)  # 選ばれなかった方は使わない
     if cached:
         try:
-            prepared = await cached[1]
+            ending = await cached[1]
         except Exception:  # noqa: BLE001 - 先に作るのに失敗したら、ここで作り直す
             logger.warning("先に作った結末が使えなかったので作り直します", exc_info=True)
-    if prepared is None:
+    if ending is None:
         try:
-            prepared = await _make_ending(
+            ending = await _write_ending(
                 book, request.selected_choice,
                 request.child_name, request.child_age, request.child_avoid,
-                request.voice,
             )
         except MultimodalAIError as exc:
             raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
-    ending = prepared["ending"]
-    narrator_url, character_url = prepared["narrator_url"], prepared["character_url"]
+    narrator_url, character_url = await _voice_ending(ending, request.voice)
     full_audio_url = await _combine_story_audio(
         book["audio_url_narrator"],
         book["audio_url_character"],

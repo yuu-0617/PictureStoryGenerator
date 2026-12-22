@@ -265,6 +265,7 @@ def test_consent_analyze_story_list_and_delete(
     )
     assert prepare.status_code == 202
     assert prepare.json() == {"preparing": 2}
+    assert not [p for p, _, _ in spoken if p.startswith("ending")]  # 声は選んでから
 
     ending_response = client.post(
         "/api/v1/story/continue",
@@ -283,6 +284,8 @@ def test_consent_analyze_story_list_and_delete(
     assert "星へ進む" in ending_response.json()["ending_text"]
     assert fake_ai.ending_calls == 2  # 先に作った分を使い、作り直していない
     assert not main._ending_tasks  # 選ばれなかった方も片づいた
+    assert sorted(p for p, _, _ in spoken if p.startswith("ending")) == [
+        "ending_character", "ending_narrator"]  # 選ばれた方の声だけ
     again = client.post(
         "/api/v1/story/prepare-endings",
         json={"consent_id": consent_id, "book_id": book_id},
