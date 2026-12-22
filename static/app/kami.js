@@ -95,7 +95,7 @@ async function openStage(firstSrc) {
   const cards = document.querySelectorAll(".kami-card");
   kami.front = cards[0]; kami.back = cards[1];
   kami.front.style.zIndex = 2; kami.back.style.zIndex = 0;
-  for (const el of ["#kami-ask", "#kami-choices", "#kami-end", "#kami-helper", "#kami-type"]) $(el).hidden = true;
+  for (const el of ["#kami-wait", "#kami-ask", "#kami-choices", "#kami-end", "#kami-helper", "#kami-type"]) $(el).hidden = true;
   $("#kami-dream").classList.remove("on");
   $("#kami-text").textContent = "";
   title("");
@@ -153,6 +153,28 @@ function waitForChoice(choices, questionUrl) {
   }).finally(() => { bubble.onclick = null; });
 }
 
+// 結末を待つあいだ、だまって止まって見えないようにする。
+// 「どうなるかな？」のあともまだなら、少し間をおいて「もうすぐ はじまるよ」を1回だけ。
+// 早くできたときは足さない。そのあとは、たねの子がゆれて待つ。
+async function whileWaiting(id, request) {
+  let ready = false;
+  const settled = request.then(() => { ready = true; }, () => { ready = true; });
+  const tane = mountTane($("#kami-wait-tane"));
+  $("#kami-wait").hidden = false;
+  try {
+    for (const [i, key] of ["tsuzuki", "mousugu"].entries()) {
+      if (i > 0) await Promise.race([settled, sleep(1200)]);
+      if (!alive(id) || (i > 0 && ready)) break;
+      tane.dataset.state = "talking";
+      await play(filler(key));
+      tane.dataset.state = "thinking";
+    }
+    return await request;
+  } finally {
+    if (alive(id)) $("#kami-wait").hidden = true;
+  }
+}
+
 // ---------- 子どもの絵の紙芝居 ----------
 let drawing = null;
 
@@ -197,13 +219,12 @@ async function runDrawing(id) {
     stopVoice();
     await asking;
     $("#kami-text").textContent = `「${choice}」`;
-    const waitVoice = play(filler("tsuzuki"));
     try {
-      ending = await api("/api/v1/story/continue", {
+      ending = await whileWaiting(id, api("/api/v1/story/continue", {
         method: "POST",
         json: {consent_id: store.data.consentId, book_id: data.book_id, selected_choice: choice,
           child_name: childName(), child_age: store.data.child.age, child_avoid: store.data.child.avoid, voice: store.data.voice}
-      });
+      }));
       data.ending = ending;
       // セリフの声は、語りを流しているあいだに仕上がる
       const made = ending;
@@ -213,7 +234,6 @@ async function runDrawing(id) {
     } catch {
       ending = null;
     }
-    await waitVoice;
   }
   if (ending && alive(id)) {
     await pullTo(id, image, "ぜんたい");
@@ -336,17 +356,15 @@ async function runTale(id) {
   if (answer) {
     $("#kami-text").textContent = `「${answer}」`;
     $("#kami-text").className = "kami-text line";
-    const waitVoice = play(filler("tsuzuki"));
     try {
-      mine = await api("/api/v1/tales/ending", {
+      mine = await whileWaiting(id, api("/api/v1/tales/ending", {
         method: "POST",
         json: {consent_id: store.data.consentId, tale_id: t.id, answer, predictions,
           child_name: childName(), child_age: store.data.child.age, child_avoid: store.data.child.avoid}
-      });
+      }));
     } catch (error) {
       if (error instanceof ApiError && (error.status === 403 || error.status === 429)) throw error;
     }
-    await waitVoice;
   }
   if (!alive(id)) return;
   if (mine?.scenes?.length) {
