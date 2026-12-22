@@ -225,3 +225,35 @@ def test_story_scenes_point_only_to_known_parts_of_the_picture():
     assert story["narration"] == "ねこさんが でかけます。そらは あおい。"
     assert story["character_line"] == "いこう！"
     assert "ねこ、ふうせん、ぜんたい" in client.calls[0]["contents"]
+
+
+def test_speech_text_is_separate_from_hiragana_text():
+    client = _OneShot({
+        "title_speech": "猫の散歩", "title": "ねこの さんぽ",
+        "scenes": [{"speech": "すてきな絵！", "text": "すてきな え！", "focus": "ぜんたい"}],
+        "character_line_speech": "「行こう！」", "character_line": "いこう！",
+        "next_question": "q", "choices": ["あ", "い"],
+    })
+    service = MultimodalAIService(client=client)
+
+    story = service.generate_story("ねこ", "さんぽ")
+
+    assert story["scenes"][0] == {"text": "すてきな え！", "speech": "すてきな絵！", "focus": "ぜんたい"}
+    assert story["title_speech"] == "猫の散歩"
+    assert story["character_line_speech"] == "行こう！"
+    line = story["choices_speech"]  # なければ作る。ボタンの色で言う
+    assert 0 <= line.find("オレンジ") < line.find(story["choices"][0]) < line.find("水色") < line.find(story["choices"][1])
+    assert "_speech" in client.calls[0]["contents"]
+
+
+def test_chat_reaction_repeats_the_child_and_has_speech():
+    client = _OneShot({"reaction": "あかなんだね！", "next_question": "どこへ いく？", "done": False})
+    service = MultimodalAIService(client=client)
+
+    turn = service.chat_turn(image_description="ねこ", history=[{"ai": "なにいろ？", "child": "あか"}])
+
+    assert "子どもが言った言葉をそのまま" in client.calls[0]["contents"]
+    # 2回目の頼みで、声用の漢字まじり文に直す
+    assert client.calls[1]["model"] == service.speech_model
+    assert client.calls[1]["contents"] == "あかなんだね！ どこへ いく？"
+    assert turn["speech"]  # 直せなかったときも、何か読める文がある

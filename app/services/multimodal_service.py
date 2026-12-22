@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any
 
 from google import genai
@@ -20,39 +21,66 @@ class PictureAnalysis(BaseModel):
     image_description: str = Field(description="絵の客観的な説明")
     objects: list[str] = Field(description="絵に見える主な要素、最大5個")
     mood: str = Field(description="絵から感じる雰囲気")
-    question: str = Field(description="子どもの想像を促す、やさしい質問")
+    question_speech: str = Field(default="", description="声で読む文。同じ内容をふつうの漢字かなまじりで")
+    question: str = Field(description="子どもの想像を促す、やさしい質問（表示用）")
     regions: list[PictureRegion] = Field(
         default_factory=list, description="主な要素の位置、最大5個"
     )
 
 
 class StoryScene(BaseModel):
-    text: str = Field(description="この場面の読み上げ文（1〜2文）")
+    speech: str = Field(default="", description="声で読む文。同じ内容をふつうの漢字かなまじりで")
+    text: str = Field(description="この場面の文（1〜2文、表示用）")
     focus: str = Field(description="この場面で大きく見せる絵の要素の名前。全体なら「ぜんたい」")
 
 
 class GeneratedStory(BaseModel):
+    title_speech: str = Field(default="", description="声で読む文。同じ内容をふつうの漢字かなまじりで")
     title: str = Field(description="ひらがな中心の短い題名")
     scenes: list[StoryScene] = Field(description="紙芝居の場面。3〜5枚")
-    character_line: str = Field(description="絵のキャラクターの明るいセリフ")
-    next_question: str = Field(description="現実の創作活動につなぐ質問")
+    character_line_speech: str = Field(default="", description="声で読む文。同じ内容をふつうの漢字かなまじりで")
+    character_line: str = Field(description="絵のキャラクターの短い本音のセリフ")
+    next_question: str = Field(description="画面を置いたあと、キャラクターが子どもを具体的な遊びに誘うひとこと")
     choices: list[str] = Field(
         min_length=2,
         max_length=2,
         description="物語の結末を変える、短く安全な2つの選択肢",
     )
+    choices_speech: str = Field(
+        default="",
+        description=(
+            "2つの選択肢を声で読む文（漢字かなまじり）。必ずこの形にする："
+            "「次は、どうする？ オレンジは、（choices の1つ目）。水色は、（choices の2つ目）。」"
+        ),
+    )
 
 
 class ChatTurn(BaseModel):
-    reaction: str = Field(description="子どもの答えを受け止める、よろこびの短いひとこと")
+    reaction: str = Field(description="子どもの答えをくり返し、小さな感想を足すひとこと")
     next_question: str = Field(description="次の短い質問。終わるときは空文字")
     done: bool = Field(description="会話を終えてお話を作るときは true")
 
 
+class TaleReaction(BaseModel):
+    reaction: str = Field(description="子どもの予想を受け止める短いひとこと（表示用・ひらがな）")
+
+
+class TaleEndingScene(BaseModel):
+    speech: str = Field(default="", description="声で読む文（漢字かなまじり）")
+    text: str = Field(description="場面の文（表示用・ひらがな、1〜2文）")
+
+
+class TaleEnding(BaseModel):
+    scenes: list[TaleEndingScene] = Field(description="子どもが考えた続きの場面。2〜3枚")
+    next_prompt: str = Field(description="画面を置いたあと、キャラクターが子どもを具体的な遊びに誘うひとこと（ひらがな）")
+
+
 class GeneratedEnding(BaseModel):
+    narration_speech: str = Field(default="", description="声で読む文。同じ内容をふつうの漢字かなまじりで")
     narration: str = Field(description="選択を反映した2〜3文の結末")
+    character_line_speech: str = Field(default="", description="声で読む文。同じ内容をふつうの漢字かなまじりで")
     character_line: str = Field(description="キャラクターの最後の短いセリフ")
-    next_question: str = Field(description="画面外の親子活動へつなぐ一言")
+    next_question: str = Field(description="画面を置いたあと、キャラクターが子どもを具体的な遊びに誘うひとこと")
 
 
 class MultimodalAIError(RuntimeError):
@@ -76,6 +104,50 @@ def _strip_outer_quotes(text: str) -> str:
 
 
 WHOLE_PICTURE = "ぜんたい"
+_KANJI = re.compile(r"[\u4e00-\u9fff]")
+
+# 読み上げは、ひらがなだけの文だと切れ目を読み違える（「すてきな え！」が
+# 「すてきな／え よーく…」になった、2026-12-19）。声用の文を別に書かせる。
+SPEECH_RULE = (
+    "名前が _speech で終わる項目には、すぐ後の表示用の文と同じ内容を、"
+    "声で読み上げるための文として、ふつうの漢字かなまじりで書いてください"
+    "（例: 表示「あかい ふうせん、どこまで いくの？」→ 声「赤い風船、どこまで行くの？」）。"
+    "空白は入れず、読み間違えやすい言葉は漢字にします。言葉を足したり変えたりしないでください。"
+)
+
+
+# AIっぽさを消すきまり（2026-12-19 開発者「AIらしすぎる」）。
+# 決まり文句のほめ言葉・教訓・まとめ・抽象語が、AIの文に見える一番の理由だった。
+TALK_STYLE = """
+話し方のきまり（AIっぽく聞こえないように）:
+- 決まり文句のほめ言葉を使わない：「すてき」「すごい」「いいね」「さすが」「すばらしい」「わくわく」「たのしみ」「よそう」「アイデア」「ナイス」。
+- 子どもの言葉をくり返したら、そこに自分の小さな感想・ひとりごと・とぼけた想像を1つだけ足す
+  （例:「くじら かあ。おふろに はいれるかな」「あおい くつ！ はやく はしれそう」。例の言葉はそのまま使わない）。
+- 友だちのように、ふだんの話しことばで。説明やまとめはしない。「！」は1回まで。毎回ちがう言い方にする。
+""".strip()
+
+STORY_STYLE = """
+文章のきまり（AIっぽく読めないように）:
+- 使わない言葉：「ふしぎな」「きらきら」「まほう」「だいぼうけん」「ゆうき」「なかよく」「えがお」「しあわせ」「すてきな」「わくわく」「こころ」「きずな」「たいせつ」「やさしさ」。
+- 教訓やまとめを書かない（「〜って たいせつだね」「みんな なかよく くらしました」「〜を まなびました」など）。
+- 目に見えること・音・手ざわりを具体的に書く。オノマトペ（ぽてぽて、ざぶん、もぐもぐ）や、同じ形のくり返しで、読み聞かせのリズムを作る。
+- 1文は短く。最後は、ちょっとおかしい・ほっとする、具体的な場面で終える。
+""".strip()
+
+NEXT_STYLE = (
+    "画面を置いたあとのひとことは、キャラクターが子どもに話しかける形で、"
+    "具体的な遊びを1つだけ誘う（ひらがな中心・30文字以内。例:「こんどは おにの おめん、かいてみて？」"
+    "「ねえ、ねこの なきまね して みせて」）。"
+    "「親子で〜してみよう！」「〜しましょう」のような、先生や説明書の言い方にしない。"
+)
+
+
+def fill_speech(result: dict[str, Any], *pairs: tuple[str, str]) -> dict[str, Any]:
+    """声用の文がないときは、表示用の文を使う。"""
+    for speech_key, text_key in pairs:
+        if not str(result.get(speech_key) or "").strip():
+            result[speech_key] = result.get(text_key, "")
+    return result
 
 
 def clean_regions(regions: Any) -> list[dict[str, Any]]:
@@ -102,7 +174,12 @@ def clean_scenes(scenes: Any, focus_labels: list[str]) -> list[dict[str, str]]:
         if not text:
             continue
         focus = _clean_note(scene.get("focus"), 20)
-        result.append({"text": text, "focus": focus if focus in allowed else WHOLE_PICTURE})
+        speech = str(scene.get("speech") or "").strip() or text
+        result.append({
+            "text": text,
+            "speech": speech,
+            "focus": focus if focus in allowed else WHOLE_PICTURE,
+        })
     return result[:6]
 
 
@@ -123,6 +200,15 @@ def _age_guide(age: int | None) -> str:
         f"{age}さいの子です。少しだけ長めの4〜5文にし、"
         "ちいさな「なぜだろう？」を1つ入れてもかまいません。"
     )
+
+
+def choices_line(choices: list[str]) -> str:
+    return f"次は、どうする？ オレンジは、{choices[0]}。水色は、{choices[1]}。"
+
+
+def _avoid_rule(child_avoid: str) -> str:
+    avoid = _clean_note(child_avoid)
+    return f"次のものは、言葉としても出さないでください: {avoid}" if avoid else ""
 
 
 def child_profile_block(
@@ -169,13 +255,22 @@ class MultimodalAIService:
             "GEMINI_TRANSCRIBE_MODEL", self.model
         )
         # 会話の受け答えは速さが命（3.6は短い返事でも約10秒考える。lite は約1秒）
-        self.chat_model = os.getenv("GEMINI_CHAT_MODEL", "gemini-3.1-flash-lite")
+        self.chat_model = os.getenv("GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite")
         # 3.6 の「考える時間」。minimal でお話が 6.6秒→2.5秒、出来はほぼ同じ（2026-12-17 計測）
         self.thinking_level = os.getenv("GEMINI_THINKING_LEVEL", "minimal")
+        # ひらがな → 漢字かなまじり（声用）に直す係
+        self.speech_model = os.getenv("GEMINI_SPEECH_MODEL", "gemini-3.1-flash-lite")
         self.api_key_configured = bool(os.getenv("GEMINI_API_KEY"))
         self.client = client
         if self.client is None and self.api_key_configured:
-            self.client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+            self.client = genai.Client(
+                api_key=os.environ["GEMINI_API_KEY"],
+                # 上限（429）のとき SDK が Retry-After を守って何時間も待たないよう、やり直しは2回まで
+                http_options=types.HttpOptions(
+                    timeout=60_000,
+                    retry_options=types.HttpRetryOptions(attempts=2, max_delay=5),
+                ),
+            )
 
     @property
     def is_live(self) -> bool:
@@ -207,6 +302,32 @@ class MultimodalAIService:
             raise MultimodalAIError(
                 f"Geminiの応答を解釈できませんでした: {cleaned[:160]}"
             ) from exc
+
+    def to_speech(self, text: str) -> str:
+        """ひらがなの分かち書きを、声で読むための漢字かなまじり文に直す（約0.5秒）。
+
+        会話の受け答えに使う速いAIは、声用の文を頼んでもひらがなを写してしまう。
+        直すだけの短い頼みにすると正確（2026-12-19 に確認）。失敗したら元の文を使う。
+        """
+        text = (text or "").strip()
+        if not text or not self.is_live or _KANJI.search(text):
+            return text
+        try:
+            response = self.client.models.generate_content(
+                model=self.speech_model,
+                contents=text,
+                config=types.GenerateContentConfig(
+                    system_instruction=(
+                        "与えられた、ひらがなで分かち書きした日本語を、意味も言葉も変えずに、"
+                        "ふつうの漢字かなまじり文に直してください。空白は取ります。"
+                        "直した文だけを返してください。"
+                    ),
+                ),
+            )
+            converted = (response.text or "").strip()
+            return converted if 0 < len(converted) <= len(text) * 2 else text
+        except Exception:  # noqa: BLE001 - 声用の文がなくても、表示用の文で読める
+            return text
 
     def _thinking(self, model: str) -> dict[str, Any]:
         if not self.thinking_level or "lite" in model:
@@ -245,6 +366,7 @@ class MultimodalAIService:
         child_name: str = "きみ",
         *,
         child_age: int | None = None,
+        child_avoid: str = "",
     ) -> dict[str, Any]:
         if not self.is_live:
             return {
@@ -253,6 +375,7 @@ class MultimodalAIService:
                 "mood": "わくわく",
                 "question": f"{child_name}、この赤い乗りものはどこへ行くのかな？",
                 "regions": [{"label": "のりもの", "box_2d": [350, 200, 750, 700]}],
+                "question_speech": f"{child_name}、この赤い乗り物はどこへ行くのかな？",
                 "ai_mode": "demo_fallback",
             }
 
@@ -262,10 +385,13 @@ class MultimodalAIService:
 雰囲気を短くまとめてください。最後に、{child_name}の意図を否定せず、
 絵の続きを自由に想像してもらう質問を1つ作ってください。
 {_age_guide(child_age)}質問は1文・30文字以内で、子どもが自分で読めるよう
-ひらがなとカタカナだけで書き（漢字は使わない）、絵本のように文節ごとに空白を入れてください（「は」「を」「ね」などは前の言葉につける。例:「あかい くもさん、すてきだね。」）。
+ひらがなとカタカナだけで書き（漢字は使わない）、絵本のように文節ごとに空白を入れてください（「は」「を」「ね」などは前の言葉につける。例:「あかい くもさん、どこ いくの？」）。
 例:「ねこさん、ふうせん もって どこへ いくのかな？」
+「すてきな え」などのほめ言葉から始めず、絵の中の1つを指さすように聞いてください。
+{SPEECH_RULE}
 regions には、主な要素（最大5個）それぞれの名前（ひらがな）と、
 絵の中の位置 box_2d [ymin, xmin, ymax, xmax]（0〜1000）を入れてください。
+{_avoid_rule(child_avoid)}
 """.strip()
         system = (
             "あなたは3〜8歳の子どもの絵を大切に受け止める日本語の絵本作家です。"
@@ -280,6 +406,7 @@ regions には、主な要素（最大5個）それぞれの名前（ひらが�
             PictureAnalysis,
         )
         result["regions"] = clean_regions(result.get("regions"))
+        fill_speech(result, ("question_speech", "question"))
         result["ai_mode"] = "gemini"
         return result
 
@@ -317,6 +444,20 @@ regions には、主な要素（最大5個）それぞれの名前（ひらが�
         # 保存や寝る前モードでは、場面をつないだ文を使う
         story["narration"] = "".join(scene["text"] for scene in story["scenes"])
         story["character_line"] = _strip_outer_quotes(story["character_line"])
+        story["character_line_speech"] = _strip_outer_quotes(
+            str(story.get("character_line_speech") or "")
+        )
+        fill_speech(
+            story,
+            ("title_speech", "title"),
+            ("character_line_speech", "character_line"),
+        )
+        choices = story.get("choices") or []
+        if len(choices) >= 2:
+            # 文字が読めなくても選べるように、ボタンの色で言う（左がオレンジ、右が水色）
+            line = str(story.get("choices_speech") or "")
+            if not 0 <= line.find("オレンジ") < line.find("水色"):
+                story["choices_speech"] = choices_line(choices)
         return story
 
     @staticmethod
@@ -388,7 +529,8 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
             if experience_mode == "bedtime"
             else """
 日中の親子体験です。
-最後は、絵を描く・家族に話すなど画面外の創作活動へつなげてください。
+next_question だけで、絵を描く・家族に話すなど画面外の創作活動へつなげてください。
+物語・場面・choices には、その活動を入れないでください。
 """.strip()
         )
         prompt = f"""
@@ -408,10 +550,16 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
 各場面の focus には、その場面で大きく見せる絵の要素を、次の名前から1つ選んでください:
 {"、".join(labels + [WHOLE_PICTURE])}
 最初と最後の場面は「{WHOLE_PICTURE}」がおすすめです。
-ひらがな中心の題名、場面、キャラクターの明るいセリフ、
-現実の親子活動につなぐ質問を作ってください。
+{SPEECH_RULE}
+ひらがな中心の題名、場面、キャラクターのセリフ、
+next_question（{NEXT_STYLE}）を作ってください。
+題名は「〇〇の だいぼうけん」「ふしぎな 〇〇」のような型にせず、お話の中の具体的なもの・言葉から付けてください。
+キャラクターのセリフは、決まり文句のほめ言葉やまとめにせず、その場面でその子が言いそうな、短い本音にしてください。
+{STORY_STYLE}
 日中モード用に、子どもがどちらを選んでも安全で前向きな結末へ進める
 短い選択肢を2つ作ってください。選択肢は互いに異なる行動にしてください。
+選択肢は、最後の場面のすぐあとに、お話の登場人物がすることです（絵を描く・家族に話すなど、読んでいる子どもがすることにはしない）。
+それぞれ12文字以内、ひらがなとカタカナだけで、文節ごとに空白を入れてください。
 
 利用モード:
 {mode_instruction}
@@ -445,8 +593,8 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
         name = _clean_note(child_name, 20) or "きみ"
         if not self.is_live:
             if last_turn:
-                return {"reaction": "すてきな おはなしが できそう！", "next_question": "", "done": True, "ai_mode": "demo_fallback"}
-            return {"reaction": "うんうん、いいね！", "next_question": f"{name}は、なに いろが すき？", "done": False, "ai_mode": "demo_fallback"}
+                return {"reaction": "よし、えほんに しちゃおう。", "next_question": "", "done": True, "ai_mode": "demo_fallback"}
+            return {"reaction": "うんうん、そっか。", "next_question": f"{name}は、なに いろが すき？", "done": False, "ai_mode": "demo_fallback"}
 
         talk = "\n".join(
             f"AI: {_clean_note(t.get('ai'), 120)}\n子ども: {_clean_note(t.get('child'), 120) or '（だまっている）'}"
@@ -458,13 +606,13 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
         )
         if last_turn:
             goal = (
-                "これが最後です。reaction で答えをよろこび、"
-                "「じゃあ えほんに するね」のように、お話づくりへつなぐ一言で終えてください。"
+                "これが最後です。reaction で答えを受け止め、"
+                "「よし、えほんに しちゃおう」のように、お話づくりへつなぐ一言で終えてください。"
                 "next_question は空文字、done は true にしてください。"
             )
         else:
             goal = (
-                "reaction で答えを短くよろこび（答えの言葉を少しくり返す）、"
+                "reaction で答えを短く受け止め（答えの言葉を少しくり返す）、"
                 "next_question で絵やお話をふくらませる質問を1つしてください。"
                 "小さい子が答えやすいよう、「あか と あお、どっちが すき？」のような"
                 "2つから選べる質問や、「なんて いってると おもう？」のような短い質問にします。"
@@ -483,22 +631,128 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
 {goal}
 子どもの答えがよく分からないときや、だまっているときは、責めずに
 「じゃあ ○○かな？」と、ひとつ案を出して助けてください。
-reaction と next_question は、それぞれ25文字以内。子どもが自分で読めるよう、ひらがなとカタカナだけで書き（漢字は使わない）、絵本のように文節ごとに空白を入れてください（「は」「を」「ね」などは前の言葉につける。例:「あかい くもさん、すてきだね。」）。
+reaction は、子どもが言った言葉をそのまま入れて受け止めてください（例:「あかい ふうせん かあ。とおくまで とびそう」）。
+字が読めない子も多いので、声で聞いて「ちゃんと伝わった」と分かるようにするためです。
+reaction と next_question は、それぞれ25文字以内。子どもが自分で読めるよう、ひらがなとカタカナだけで書き（漢字は使わない）、絵本のように文節ごとに空白を入れてください（「は」「を」「ね」などは前の言葉につける）。
+{TALK_STYLE}
 """.strip()
         system = (
-            "あなたは小さな子どもと絵を見ながらおしゃべりする、やさしい絵本のキャラクターです。"
+            "あなたは小さな子どもと絵を見ながらおしゃべりする、絵本のキャラクターです。"
+            "ちょっとのんびりしていて、思ったことをそのまま口にする、子どもの友だちです。"
             "名前・住所・園や学校・家族の情報など、個人のことは絶対に聞かないでください。"
             "怖い話、暴力、危険なこと、買い物やアプリの誘導はしないでください。"
             "子どもが何を言っても否定せず、たのしい方向へつなげてください。"
         )
         result = self._generate_json(prompt, system, ChatTurn, model=self.chat_model)
         result["reaction"] = _strip_outer_quotes(result["reaction"])
+        result["speech"] = self.to_speech(
+            " ".join(x for x in (result["reaction"], result["next_question"]) if x)
+        )
         result["next_question"] = "" if last_turn else _strip_outer_quotes(result["next_question"])
         result["done"] = bool(last_turn or result.get("done"))
         if not result["done"] and not result["next_question"]:
             result["done"] = True
         result["ai_mode"] = "gemini"
         return result
+
+    def tale_react(
+        self,
+        *,
+        tale_title: str,
+        story_so_far: str,
+        question: str,
+        answer: str,
+        child_name: str = "きみ",
+        child_age: int | None = None,
+        child_avoid: str = "",
+    ) -> dict[str, str]:
+        """昔話の途中で、子どもの予想を受け止める（答えは明かさない）。"""
+        answer = _clean_note(answer, 120)
+        if not self.is_live:
+            text = f"{answer}かも！ つづきを みてみよう。" if answer else "どうなるかな？ つづきを みてみよう。"
+            return {"reaction": text, "speech": text}
+        prompt = f"""
+おはなし: {tale_title}
+ここまで: {_clean_note(story_so_far, 400)}
+問いかけ: {question}
+{_clean_note(child_name, 20) or "きみ"}の予想: {answer or "（だまっている）"}
+{_age_guide(child_age)}
+
+予想を、子どもの言葉をそのまま入れて受け止めてください（例:「ドラゴンが でてくる？ もし でてきたら にげちゃうかも」。例の言葉はそのまま使わない）。
+正解かどうかは言わず、本当のお話の続きも明かさないでください。
+最後は「どうなるかな」「めくって みよう」など、毎回ちがう言い方で続きへつなげてください。
+30文字以内。ひらがなとカタカナだけで、絵本のように文節ごとに空白を入れてください。
+{TALK_STYLE}
+{_avoid_rule(child_avoid)}
+""".strip()
+        system = (
+            "あなたは小さな子どもと並んで紙芝居を見ている、絵本のキャラクターです。子どもの友だちとして話します。"
+            "どんな予想も否定せず、個人のことは聞かず、怖いことや危ないことは言いません。"
+        )
+        result = self._generate_json(prompt, system, TaleReaction, model=self.chat_model)
+        reaction = _strip_outer_quotes(result["reaction"])
+        return {"reaction": reaction, "speech": self.to_speech(reaction)}
+
+    def tale_ending(
+        self,
+        *,
+        tale_title: str,
+        setup: str,
+        question: str,
+        answer: str,
+        predictions: list[dict[str, str]] | None = None,
+        child_name: str = "きみ",
+        child_age: int | None = None,
+        child_avoid: str = "",
+    ) -> dict[str, Any]:
+        """昔話の山場から先を、子どもが考えたとおりのお話にする。"""
+        answer = _clean_note(answer, 120)
+        if not self.is_live:
+            idea = answer or "みんなで なかよく"
+            return {
+                "scenes": [
+                    {"text": f"{idea}。", "speech": f"{idea}。"},
+                    {"text": "みんな にっこり、おしまい。", "speech": "みんなにっこり、おしまい。"},
+                ],
+                "next_prompt": "スマホを おいて、きみの おはなしの えを かいてみよう。",
+                "ai_mode": "demo_fallback",
+            }
+        guesses = "\n".join(
+            f"- {_clean_note(p.get('question'), 80)} → {_clean_note(p.get('answer'), 80) or '（だまっていた）'}"
+            for p in (predictions or [])[:4]
+        )
+        prompt = f"""
+おはなし: {tale_title}
+ここまでのあらすじ: {_clean_note(setup, 300)}
+問いかけ: {question}
+子どもが考えた続き: {answer or "（だまっていた。やさしく みんなが なかよくなる続きにする）"}
+途中でした予想:
+{guesses or "なし"}
+
+この子のこと:
+{child_profile_block(child_name=child_name, child_age=child_age, child_avoid=child_avoid)}
+
+子どもが考えた続きを、そのまま物語の中心にして、2〜3枚の場面で気持ちよく完結させてください。
+元のお話の結末に直さないでください。子どもの考えが主役です。
+最後の場面は、子どもの考えから生まれた、ちょっとおかしい・ほっとする具体的な場面で終えてください。
+next_prompt: {NEXT_STYLE}
+text と next_prompt はひらがなとカタカナだけで、絵本のように文節ごとに空白を入れてください。
+{STORY_STYLE}
+{SPEECH_RULE}
+""".strip()
+        system = (
+            "あなたは3〜6歳向けの日本語の紙芝居作家です。子どもの考えを肯定し、"
+            "暴力、恐怖、差別、性的内容、危険行為、課金や次のコンテンツへの誘導を避け、1話で必ず完結させます。"
+        )
+        result = self._generate_json(prompt, system, TaleEnding)
+        scenes = []
+        for scene in result.get("scenes") or []:
+            text = str(scene.get("text") or "").strip()
+            if text:
+                scenes.append({"text": text, "speech": str(scene.get("speech") or "").strip() or text})
+        if not scenes:
+            raise MultimodalAIError("続きの場面がありませんでした")
+        return {"scenes": scenes[:3], "next_prompt": result["next_prompt"], "ai_mode": "gemini"}
 
     def continue_story(
         self,
@@ -534,8 +788,11 @@ reaction と next_question は、それぞれ25文字以内。子どもが自分
 この子のこと:
 {child_profile_block(child_name=child_name, child_age=child_age, child_avoid=child_avoid)}
 
-この選択を物語上の出来事として明確に反映し、2〜3文で気持ちよく完結してください。
-キャラクターの最後の短いセリフと、スマホを置いた後にできる親子活動を1つ作ってください。
+この選択を物語上の出来事として明確に反映し、2〜3文で完結してください。
+キャラクターの最後の短いセリフ（決まり文句のほめ言葉やまとめにしない）と、
+next_question（{NEXT_STYLE}）を作ってください。
+{STORY_STYLE}
+{SPEECH_RULE}
 """.strip()
         system = (
             "あなたは3〜8歳向けの日本語インタラクティブ絵本作家です。"
@@ -545,7 +802,14 @@ reaction と next_question は、それぞれ25文字以内。子どもが自分
         result = self._generate_json(prompt, system, GeneratedEnding)
         result["ai_mode"] = "gemini"
         result["character_line"] = _strip_outer_quotes(result["character_line"])
-        return result
+        result["character_line_speech"] = _strip_outer_quotes(
+            str(result.get("character_line_speech") or "")
+        )
+        return fill_speech(
+            result,
+            ("narration_speech", "narration"),
+            ("character_line_speech", "character_line"),
+        )
 
     def transcribe(
         self,
@@ -554,6 +818,9 @@ reaction と next_question は、それぞれ25文字以内。子どもが自分
         media_type: str = "audio/webm",
     ) -> str:
         del filename  # Gemini receives inline bytes and MIME type.
+        # iPhone の録音は MP4。種類が正しく届かないことがあるので、中身の先頭で決める
+        if audio_bytes[4:8] == b"ftyp":
+            media_type = "audio/mp4"
         if not self.is_live:
             raise MultimodalAIError(
                 "音声認識にはGEMINI_API_KEYが必要です。返答を文字で入力してください。"
@@ -590,4 +857,5 @@ __all__ = [
     "ChatTurn",
     "PictureAnalysis",
     "child_profile_block",
+    "choices_line",
 ]

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 import io
 import os
+import random
 import re
+import time
 from pathlib import Path
 from typing import Any
 import wave
@@ -268,7 +271,9 @@ class AivisSpeechService:
         text: str,
         output_path: str | Path,
         role: str = "default",
+        voice: str | None = None,
     ) -> str:
+        del voice  # AivisSpeech は話者を役割で決める
         normalized_text = self._normalize_for_speech(text)
         if not normalized_text:
             raise ValueError("text must not be empty")
@@ -326,7 +331,13 @@ class GeminiTTSService:
             "character": (character_voice, "lively character"),
             "default": (narrator_voice, "natural"),
         }
+        # 本命の 1日の上限（Tier 1 で 100回）に達したら、上限が戻るまで予備のモデルで読む
+        self.fallback_model = os.getenv(
+            "GEMINI_TTS_FALLBACK_MODEL", "gemini-2.5-flash-preview-tts"
+        )
+        self._primary_blocked_until = 0.0
         self.client = client
+        self._pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="gemini-tts")
         self.api_key_configured = bool(os.getenv("GEMINI_API_KEY"))
         if self.client is None and self.api_key_configured:
             from google import genai
@@ -336,7 +347,14 @@ class GeminiTTSService:
             # SDK の既定が v1 になったため、明示する（2026-12 に確認）。
             self.client = genai.Client(
                 api_key=os.environ["GEMINI_API_KEY"],
-                http_options=types.HttpOptions(api_version="v1beta"),
+                # HttpOptions の timeout を付けると、この声の API は毎回返事が来なくなる
+                # （2026-12-19 に確認。付けなければ約5秒）。時間切れは generate_audio で見る。
+                # 429 のとき SDK は Retry-After（13時間など）を守って待ち続け、止まって見える。
+                # （2026-12-19 に確認）。やり直しは自分で決めるので、SDK には1回だけ送らせる。
+                http_options=types.HttpOptions(
+                    api_version="v1beta",
+                    retry_options=types.HttpRetryOptions(attempts=1),
+                ),
             )
 
     def health(self) -> dict[str, Any]:
@@ -364,6 +382,8 @@ class GeminiTTSService:
     # これより長いときは、読む言葉以外（指示文など）を声にしている疑いがあるので作り直す。
     SECONDS_PER_CHAR_LIMIT = 0.3
     SECONDS_MARGIN = 3.0
+    CALL_TIMEOUT_SECONDS = 25  # ふだんは約5秒
+    MAX_TIMEOUTS = 2  # 返事が来ないのが続いたら、子どもを待たせすぎる前にあきらめる
 
     def _decode_audio(self, audio_content: Any) -> tuple[bytes, int]:
         """AIが返した音声を (PCMの中身, サンプルレート) にする。
@@ -384,11 +404,93 @@ class GeminiTTSService:
             rate = int(match.group(1)) if match else self.sample_rate
         return raw, int(rate)
 
+    def _call(self, text: str, voice: str) -> tuple[bytes, int]:
+        """声を1つ作る。本命が上限なら予備のモデルへ。止まったら時間で切る。"""
+        if time.time() >= self._primary_blocked_until:
+            try:
+                response = self._wait(
+                    self.client.interactions.create,
+                    model=self.model,
+                    input=text,
+                    response_format={"type": "audio"},
+                    generation_config={"speech_config": [{"voice": voice}]},
+                )
+                return self._decode_audio(response.output_audio)
+            except Exception as exc:  # SDK error types vary by release.
+                if not self._is_rate_limited(exc) or not self.fallback_model:
+                    raise
+                # 上限が戻るまで予備のモデルを使う（1日の上限でも、1時間ごとに確かめる）。
+                # 「1分に10回」の上限なら、言われた秒数だけで本命の声に戻す。
+                self._primary_blocked_until = time.time() + self._block_seconds(exc)
+        from google.genai import types
+
+        response = self._wait(
+            self.client.models.generate_content,
+            model=self.fallback_model,
+            # 2.5 系は前置きがないと「文章を書こう」としてしまう（前置きは読まないことを確認ずみ）
+            contents=f"次の日本語を、そのまま読み上げてください：\n{text}",
+            config=types.GenerateContentConfig(
+                response_modalities=["AUDIO"],
+                speech_config=types.SpeechConfig(
+                    voice_config=types.VoiceConfig(
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice)
+                    )
+                ),
+            ),
+        )
+        return self._decode_audio(response.candidates[0].content.parts[0].inline_data)
+
+    def _wait(self, fn: Any, **kwargs: Any) -> Any:
+        future = self._pool.submit(fn, **kwargs)
+        try:
+            return future.result(timeout=self.CALL_TIMEOUT_SECONDS)
+        except FutureTimeout as exc:
+            raise TimeoutError(
+                f"Gemini TTS did not answer in {self.CALL_TIMEOUT_SECONDS}s"
+            ) from exc
+
+    @staticmethod
+    def _block_seconds(exc: Exception) -> float:
+        """上限の返事の「retry in 13h6m25s」「retry in 42.5s」を秒にする（最大1時間）。"""
+        if re.search(r"retry in [\d.]+ms", str(exc)):
+            return 1.0
+        match = re.search(
+            r"retry in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?", str(exc)
+        )
+        if not match or not any(match.groups()):
+            return 3600.0
+        hours, minutes, seconds = (float((g or "0").rstrip(".")) for g in match.groups())
+        return min(3600.0, hours * 3600 + minutes * 60 + seconds + 1)
+
+    MAX_RATE_WAIT_SECONDS = 45  # 1つの声で、上限が戻るのを待つ合計
+
+    @classmethod
+    def _retry_delay(cls, exc: Exception) -> float | None:
+        """上限のとき、次に試すまでの秒数（返事に秒数がなければ5秒）。上限でなければ None。"""
+        if not cls._is_rate_limited(exc):
+            return None
+        return cls._block_seconds(exc) if "retry in" in str(exc) else 5.0
+
+    @staticmethod
+    def _is_rate_limited(exc: Exception) -> bool:
+        text = str(exc)
+        return (
+            getattr(exc, "code", None) == 429
+            or getattr(exc, "status_code", None) == 429
+            or "429" in text
+            or "Rate limit" in text
+            or "RESOURCE_EXHAUSTED" in text
+        )
+
+    # 保護者が選べるキャラクターの声（2026-12-19 に開発者が聞き比べて選んだ2つ）
+    CHARACTER_VOICES = ("Puck", "Achernar")
+
     def generate_audio(
         self,
         text: str,
         output_path: str | Path,
         role: str = "default",
+        voice: str | None = None,
     ) -> str:
         normalized_text = AivisSpeechService._normalize_for_speech(text)
         if not normalized_text:
@@ -398,7 +500,9 @@ class GeminiTTSService:
                 "Gemini TTS requires GEMINI_API_KEY"
             )
         selected_role = role if role in self.role_voices else "default"
-        voice, _ = self.role_voices[selected_role]
+        role_voice, _ = self.role_voices[selected_role]
+        if not (selected_role == "character" and voice in self.CHARACTER_VOICES):
+            voice = role_voice
         # 読む言葉だけを渡す。指示文を混ぜると、新しいモデルは指示まで読み上げる
         # （2026-12-17 に確認）。雰囲気は声の種類で出す。
         max_seconds = (
@@ -406,17 +510,11 @@ class GeminiTTSService:
         )
 
         last_error: Exception | None = None
-        for _ in range(3):
+        timeouts = 0
+        waited = 0.0
+        for _ in range(4):
             try:
-                response = self.client.interactions.create(
-                    model=self.model,
-                    input=normalized_text,
-                    response_format={"type": "audio"},
-                    generation_config={
-                        "speech_config": [{"voice": voice}]
-                    },
-                )
-                pcm, rate = self._decode_audio(response.output_audio)
+                pcm, rate = self._call(normalized_text, voice)
                 if len(pcm) < 2:
                     raise ValueError("Gemini TTS returned empty audio")
                 seconds = len(pcm) / 2 / rate
@@ -434,6 +532,18 @@ class GeminiTTSService:
                 return str(destination)
             except Exception as exc:  # SDK error types vary by release.
                 last_error = exc
+                if isinstance(exc, TimeoutError):
+                    timeouts += 1
+                    if timeouts >= self.MAX_TIMEOUTS:
+                        break
+                # 本命も予備も「1分に10回」まで。2家庭が重なると当たるので、戻るまで待つ。
+                # 待ちきれないほど長いときは、上限の中で送り続けずにあきらめる
+                delay = self._retry_delay(exc)
+                if delay is not None:
+                    if waited + delay > self.MAX_RATE_WAIT_SECONDS:
+                        break
+                    waited += delay
+                    time.sleep(delay + random.uniform(0.2, 1.5))
         raise AivisSpeechError(
             f"Gemini TTS audio generation failed: {last_error}"
         ) from last_error

@@ -22,23 +22,35 @@ FILLERS = {
     # 子どもが答えたすぐあと（本物の返事を作っているあいだ）
     "ack-1": "うんうん！",
     "ack-2": "なるほど〜。",
-    "ack-3": "わあ、いいね！",
+    "ack-3": "へえ〜。",
     "ack-4": "そっかあ！",
     # 写真を選んだすぐあと（絵を見ているあいだ）
-    "look": "わあ、すてきな え！ よーく みてみるね。",
+    "look": "どれどれ。よーく見せてね。",
     # お話を作り始めたとき
-    "make": "よーし、えほんに するね。 ちょっと まっててね。",
+    "make": "よし、絵本にしちゃおう。ちょっと待っててね。",
     # 声が聞き取れなかったとき・聞き取りがちがったとき
-    "again": "もういっかい、おしえて くれる？",
+    "again": "もう一回、教えてくれる？",
     # 聞き取った言葉の確認
-    "kakunin": "これで いいかな？",
+    "kakunin": "これでいいかな？",
     # ボタンをすぐ離してしまったとき
-    "nagaku": "ボタンを おしたまま、はなしてね。",
+    "nagaku": "ボタンを押したまま、お話ししてね。",
     # 紙芝居
-    "hajimari": "はじまり、はじまり〜。",
+    "hajimari": "始まり、始まり〜。",
     "oshimai": "おしまい。",
-    "tsuzuki": "どうなるかな？ ちょっと まっててね。",
+    "tsuzuki": "どうなるかな？ちょっと待っててね。",
+    # 結末の声がまだできていないとき、「どうなるかな？」の次に1回だけ流す
+    "mousugu": "もうすぐ始まるよ。今、めくる準備をしてるんだ。",
+    # 聞き取りがちがったとき（「✖ ちがうよ」を押した）
+    "gomen": "ごめんね、もう一回教えてくれる？",
+    # うまくいかなかったとき（もう一度できる）・おうちの人の手が必要なとき
+    "mou-ikkai": "あれれ、ちょっとお休みしてたみたい。もう一回やってみよう？",
+    "yobu": "おうちの人を呼んできてね。",
+    # 保護者が声を選ぶときの見本
+    "sample": "やあ、こんにちは。きょうは、どんな絵を描いたの？",
 }
+
+# 保護者が選べるキャラクターの声。声ごとにフォルダを分ける（static/voice/<声>/）
+VOICES = ("Puck", "Achernar")
 
 
 def make_hyoshigi(path: Path) -> None:
@@ -75,12 +87,25 @@ def main() -> None:
     make_hyoshigi(out_dir / "hyoshigi.wav")
     tts = GeminiTTSService()
     only = set(sys.argv[1:])
-    for key, text in FILLERS.items():
-        if only and key not in only:
-            continue
-        path = out_dir / f"{key}.wav"
-        tts.generate_audio(text, path, "character")
-        print("made", path.name, text)
+    jobs = []
+    for voice in VOICES:
+        (out_dir / voice).mkdir(exist_ok=True)
+        for key, text in FILLERS.items():
+            path = out_dir / voice / f"{key}.wav"
+            if (only and key not in only) or (not only and path.exists()):
+                continue  # 名前を指定したら作り直す。指定しなければ、ないものだけ作る
+            jobs.append((voice, key, text, path))
+
+    def make(job):
+        voice, key, text, path = job
+        tts.generate_audio(text, path, "character", voice=voice)
+        return f"made {voice} {path.name} {text}"
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for line in pool.map(make, jobs):
+            print(line, flush=True)
     (out_dir / "fillers.json").write_text(
         json.dumps(FILLERS, ensure_ascii=False, indent=1), encoding="utf-8"
     )

@@ -1,0 +1,208 @@
+{
+  "note": "おはなしの たな。すべて著作権の切れた昔話・民話を、えほんのたね用に一から書き直したもの（既存の絵本の文や絵は使わない）。text は表示用（ひらがな・分かち書き）、speech は読み上げ用（漢字かなまじり）。ask は子どもに予想してもらう場所、finale から先は子どもが考えたお話を AI が作る。",
+  "style": "Warm hand-drawn crayon and colored-pencil illustration for a Japanese kamishibai for 3-6 year olds. Simple rounded shapes, soft pastel colors, white paper texture, thick friendly outlines, cute and gentle, nothing scary. No text, no letters, no speech bubbles, no frame. Original design, not resembling any existing anime, picture book or brand character. 4:3 landscape.",
+  "tales": [
+    {
+      "id": "momotaro",
+      "title": "ももたろう",
+      "title_speech": "桃太郎",
+      "origin": "にほんの むかしばなし",
+      "cast": "A kind old man and old woman in simple Japanese peasant clothes; Momotaro is a cheerful small boy with a peach-pink headband and a little flag with a peach mark; a friendly white dog, a playful brown monkey, a colorful pheasant; the oni are round, chubby, silly-looking, not scary, red and blue skin with tiny horns.",
+      "scenes": [
+        {"text": "むかしむかし、ある むらに、おじいさんと おばあさんが いました。おじいさんは やまへ しばかりに、おばあさんは かわへ せんたくに いきました。",
+         "speech": "昔々、ある村に、おじいさんとおばあさんがいました。おじいさんは山へ柴刈りに、おばあさんは川へ洗濯に行きました。",
+         "image": "A peaceful Japanese village morning. The old man walks toward green mountains carrying a bundle of sticks on his back; the old woman walks toward a river carrying a wooden washing tub."},
+        {"text": "おばあさんが せんたくを していると、かわの うえから、おおきな ももが どんぶらこ、どんぶらこと ながれてきました。",
+         "speech": "おばあさんが洗濯をしていると、川の上から、大きな桃がどんぶらこ、どんぶらこと流れてきました。",
+         "image": "The old woman washing clothes at a gentle river; a huge round pink peach floats toward her; sunny countryside with green hills."},
+        {"text": "おばあさんは ももを いえに もってかえりました。「おおきな ももだねえ」 おじいさんと いっしょに、ももを きろうと すると……",
+         "speech": "おばあさんは桃を家に持って帰りました。「大きな桃だねえ」。おじいさんと一緒に、桃を切ろうとすると……",
+         "image": "Inside a cozy old Japanese house, the old man and old woman kneel and look in surprise at the huge peach on the floor, the old man holding a kitchen knife carefully.",
+         "ask": {"question": "ももを きったら、なにが でてくると おもう？", "speech": "桃を切ったら、何が出てくると思う？"}},
+        {"text": "ももが ぱかっと われて、なかから げんきな おとこのこが でてきました！ ふたりは「ももたろう」と なまえを つけました。",
+         "speech": "桃がぱかっと割れて、中から元気な男の子が出てきました！二人は「桃太郎」と名前をつけました。",
+         "image": "The peach split in two halves, a happy baby boy sitting inside waving his arms; the old couple smiling with joy."},
+        {"text": "ももたろうは すくすく おおきく なりました。ある日「おにが むらを こまらせている」と ききました。ももたろうは きびだんごを もって、おにがしまへ でかけました。",
+         "speech": "桃太郎はすくすく大きくなりました。ある日、「鬼が村を困らせている」と聞きました。桃太郎はきびだんごを持って、鬼ヶ島へ出かけました。",
+         "image": "Momotaro, now a cheerful small boy with a peach headband and a little peach flag, waves goodbye to the old couple as he sets off on a path, a small pouch of dumplings at his waist.",
+         "ask": {"question": "ももたろうの なかまに なるのは、だれだと おもう？", "speech": "桃太郎の仲間になるのは、誰だと思う？"}},
+        {"text": "とちゅうで、いぬと さると きじに あいました。「きびだんごを ひとつ ください。おともします」 もぐもぐ たべて、よにんで ずんずん すすみます。",
+         "speech": "途中で、犬と猿ときじに会いました。「きびだんごを一つください。お供します」。もぐもぐ食べて、四人でずんずん進みます。",
+         "image": "Momotaro walking happily along a country road with a white dog, a brown monkey and a colorful pheasant, sharing round dumplings."},
+        {"text": "うみを ふねで わたって、とうとう おにがしまに つきました。",
+         "speech": "海を船で渡って、とうとう鬼ヶ島に着きました。",
+         "image": "Momotaro and the dog, monkey and pheasant in a small wooden boat arriving at a rocky island with a big gate; calm sea, bright sky, adventurous but not scary."}
+      ],
+      "finale": {"question": "ここから さきは、きみが かんがえる おはなし！ おにがしまで、ももたろうたちは どうすると おもう？",
+                 "speech": "ここから先は、君が考えるお話！鬼ヶ島で、桃太郎たちはどうすると思う？",
+                 "setup": "桃太郎と犬・猿・キジが鬼ヶ島に着いた。鬼は村を困らせていた。"},
+      "ending": [
+        {"text": "おにたちは「もう わるいことは しません。ごめんなさい」と あやまりました。ももたろうたちは たからものを くるまに つんで、えんやら えんやら、むらへ かえりました。",
+         "speech": "鬼たちは「もう悪いことはしません。ごめんなさい」と謝りました。桃太郎たちは宝物を車に積んで、えんやら、えんやら、村へ帰りました。",
+         "image": "Silly round oni bowing and apologizing politely to Momotaro and his animal friends; then everyone smiling together; gentle and friendly, no fighting."}
+      ]
+    },
+    {
+      "id": "usagi-kame",
+      "title": "うさぎと かめ",
+      "title_speech": "うさぎとかめ",
+      "origin": "イソップの おはなし",
+      "cast": "A lively white rabbit with long ears and a confident smile; a calm green tortoise with a round shell and kind eyes; meadow animals watching.",
+      "scenes": [
+        {"text": "ある日、うさぎが かめに いいました。「かめさんは のろいなあ」 かめは にっこり。「じゃあ、あの やまの うえまで かけっこ しよう」",
+         "speech": "ある日、うさぎがかめに言いました。「かめさんはのろいなあ」。かめはにっこり。「じゃあ、あの山の上まで、かけっこしよう」",
+         "image": "In a sunny meadow, a white rabbit grins and points at a slow green tortoise; the tortoise smiles calmly; a small hill with a flag on top in the distance."},
+        {"text": "よーい、どん！ うさぎは ぴょんぴょん、あっというまに ずっと さきへ。かめは のそのそ、いっぽずつ。",
+         "speech": "よーい、どん！うさぎはぴょんぴょん、あっという間にずっと先へ。かめはのそのそ、一歩ずつ。",
+         "image": "The race starts: the rabbit leaps far ahead on a path, the tortoise walks slowly but steadily; small animals cheering at the start line.",
+         "ask": {"question": "このあと、うさぎは どうすると おもう？", "speech": "このあと、うさぎはどうすると思う？"}},
+        {"text": "うさぎは うしろを みて「かめさんは まだまだ こないや。ちょっと ひとやすみ」 きの したで、すやすや ねむって しまいました。",
+         "speech": "うさぎは後ろを見て、「かめさんはまだまだ来ないや。ちょっと一休み」。木の下で、すやすや眠ってしまいました。",
+         "image": "The rabbit napping happily under a big shady tree halfway up the path, with little Zzz feeling shown only by closed eyes and a smile (no letters)."},
+        {"text": "かめは やすまずに、のそのそ、のそのそ。ねている うさぎの よこを、そっと とおりすぎて……",
+         "speech": "かめは休まずに、のそのそ、のそのそ。寝ているうさぎの横を、そっと通り過ぎて……",
+         "image": "The tortoise quietly walking past the sleeping rabbit, determined and kind, the hilltop flag getting closer."}
+      ],
+      "finale": {"question": "ここから さきは、きみの おはなし！ うさぎが めを さましたら、どうなると おもう？",
+                 "speech": "ここから先は、君のお話！うさぎが目を覚ましたら、どうなると思う？",
+                 "setup": "かけっこの途中、うさぎは油断して眠ってしまい、かめは休まず進んで、うさぎを追い越した。"},
+      "ending": [
+        {"text": "うさぎが めを さますと、かめは もう やまの うえ。「おーい、こっちだよー」 かめが ちいさな てを ふって います。",
+         "speech": "うさぎが目を覚ますと、かめはもう山の上。「おーい、こっちだよー」。かめが小さな手を振っています。",
+         "image": "On the hilltop with the flag, the tortoise smiles; the rabbit arrives and claps for the tortoise warmly; friendly ending."}
+      ]
+    },
+    {
+      "id": "okina-kabu",
+      "title": "おおきな かぶ",
+      "title_speech": "大きなかぶ",
+      "origin": "ロシアの むかしばなし",
+      "cast": "A kind old man with a beard in simple Russian folk clothes, an old woman with a headscarf, a little granddaughter in a red dress, a fluffy dog, a cat, and a tiny gray mouse; a giant white turnip with green leaves.",
+      "scenes": [
+        {"text": "おじいさんが かぶの たねを まきました。「あまい かぶに なあれ。おおきな かぶに なあれ」",
+         "speech": "おじいさんが、かぶの種をまきました。「甘いかぶになあれ。大きなかぶになあれ」",
+         "image": "An old man with a beard sowing turnip seeds in a small garden in front of a wooden cottage, smiling, springtime."},
+        {"text": "かぶは ぐんぐん そだって、とても とても おおきな かぶに なりました。",
+         "speech": "かぶはぐんぐん育って、とてもとても大きなかぶになりました。",
+         "image": "A giant white turnip with big green leaves in the garden, much taller than the old man who looks up at it in surprise."},
+        {"text": "おじいさんが ぬこうと しました。「よいしょ、よいしょ！」 でも、かぶは ぬけません。",
+         "speech": "おじいさんが抜こうとしました。「よいしょ、よいしょ！」でも、かぶは抜けません。",
+         "image": "The old man pulling the giant turnip leaves with all his strength, leaning back, the turnip not moving."},
+        {"text": "おばあさんを よんで きました。おばあさんが おじいさんを ひっぱって「よいしょ、よいしょ！」 それでも ぬけません。",
+         "speech": "おばあさんを呼んできました。おばあさんがおじいさんを引っぱって、「よいしょ、よいしょ！」それでも抜けません。",
+         "image": "The old woman pulling the old man who pulls the turnip, both straining cheerfully; the turnip still stuck.",
+         "ask": {"question": "つぎは、だれを よんで くると おもう？", "speech": "次は、誰を呼んでくると思う？"}},
+        {"text": "まごむすめが きて、いぬが きて、ねこが きて、みんなで「よいしょ、よいしょ！」 まだまだ ぬけません。",
+         "speech": "孫娘が来て、犬が来て、猫が来て、みんなで「よいしょ、よいしょ！」まだまだ抜けません。",
+         "image": "A long line pulling the turnip: old man, old woman, a little granddaughter, a dog, a cat, all pulling in a row, funny effort faces."}
+      ],
+      "finale": {"question": "ここから さきは、きみの おはなし！ さいごに だれが きたら、かぶが ぬけると おもう？",
+                 "speech": "ここから先は、君のお話！最後に誰が来たら、かぶが抜けると思う？",
+                 "setup": "おじいさん、おばあさん、孫娘、犬、猫がみんなで大きなかぶを引っぱっているが、まだ抜けない。"},
+      "ending": [
+        {"text": "さいごに、ちいさな ねずみが きました。みんなで「よいしょ、よいしょ！」 すぽーん！ とうとう かぶが ぬけました。",
+         "speech": "最後に、小さなねずみが来ました。みんなで「よいしょ、よいしょ！」すぽーん！とうとう、かぶが抜けました。",
+         "image": "The giant turnip finally pops out of the ground; everyone in the line tumbles backward laughing, a tiny mouse at the end cheering."}
+      ]
+    },
+    {
+      "id": "sanbiki-kobuta",
+      "title": "さんびきの こぶた",
+      "title_speech": "三匹の子豚",
+      "origin": "イギリスの むかしばなし",
+      "cast": "Three cute little pigs with different colored overalls (yellow, green, red); a lanky gray wolf who looks more silly and clumsy than scary.",
+      "scenes": [
+        {"text": "さんびきの こぶたが、じぶんの いえを たてる ことに しました。",
+         "speech": "三匹の子豚が、自分の家を建てることにしました。",
+         "image": "Three little pigs in yellow, green and red overalls waving goodbye at a fork in a country road, each carrying building tools."},
+        {"text": "いちばん うえの こぶたは わらの いえ。にばんめの こぶたは きの いえ。すぐに できあがりました。",
+         "speech": "一番上の子豚は、わらの家。二番目の子豚は、木の家。すぐにできあがりました。",
+         "image": "The first pig relaxing in front of a quick straw house, the second pig in front of a simple wooden stick house, both playing happily."},
+        {"text": "いちばん したの こぶたは、じかんを かけて、れんがの いえを たてました。",
+         "speech": "一番下の子豚は、時間をかけて、れんがの家を建てました。",
+         "image": "The third pig in red overalls carefully stacking red bricks to build a sturdy brick house with a chimney."},
+        {"text": "そこへ おおかみが やって きました。「ふーっと ふいて、とばしちゃうぞ！」 わらの いえも、きの いえも、とばされて しまいました。こぶたたちは れんがの いえへ にげこみました。",
+         "speech": "そこへ、おおかみがやって来ました。「ふーっと吹いて、飛ばしちゃうぞ！」わらの家も、木の家も、飛ばされてしまいました。子豚たちは、れんがの家へ逃げ込みました。",
+         "image": "A silly clumsy gray wolf puffing his cheeks blowing; straw and sticks flying in the wind comically; the pigs running into the brick house, not scared, more like a game.",
+         "ask": {"question": "れんがの いえも、とばされちゃうかな？ どう おもう？", "speech": "れんがの家も、飛ばされちゃうかな？どう思う？"}},
+        {"text": "おおかみは ふーっ、ふーっ。でも、れんがの いえは びくとも しません。",
+         "speech": "おおかみは、ふーっ、ふーっ。でも、れんがの家は、びくともしません。",
+         "image": "The wolf blowing as hard as he can at the brick house, red-faced and dizzy; the brick house stands firm; three pigs peeking from the window smiling."}
+      ],
+      "finale": {"question": "ここから さきは、きみの おはなし！ おおかみと こぶたたちは、このあと どうなると おもう？",
+                 "speech": "ここから先は、君のお話！おおかみと子豚たちは、このあとどうなると思う？",
+                 "setup": "おおかみがれんがの家を吹き飛ばそうとしたが、びくともしない。子豚三匹はれんがの家の中にいる。"},
+      "ending": [
+        {"text": "おおかみは へとへとに なって、すごすごと かえって いきました。その よる、さんびきは れんがの いえで、あつい スープを ふうふう のみました。",
+         "speech": "狼はへとへとになって、すごすごと帰っていきました。その夜、三匹はれんがの家で、熱いスープをふうふう飲みました。",
+         "image": "The tired wolf walking away with a sigh into the sunset; the three pigs celebrating together inside the cozy brick house."}
+      ]
+    },
+    {
+      "id": "kasajizo",
+      "title": "かさじぞう",
+      "title_speech": "笠地蔵",
+      "origin": "にほんの むかしばなし",
+      "cast": "A gentle poor old man and old woman in patched winter kimono; six small round-faced stone Jizo statues with kind smiles; straw hats (kasa).",
+      "scenes": [
+        {"text": "ゆきの ふる おおみそか。まずしい おじいさんと おばあさんは、おしょうがつの おもちも かえません。",
+         "speech": "雪の降る大みそか。貧しいおじいさんとおばあさんは、お正月のお餅も買えません。",
+         "image": "A small humble Japanese house in falling snow at New Year's Eve; the old couple weaving straw hats by a small fire."},
+        {"text": "おじいさんは、あんだ かさを まちへ うりに いきました。でも、ひとつも うれませんでした。",
+         "speech": "おじいさんは、編んだ笠を町へ売りに行きました。でも、一つも売れませんでした。",
+         "image": "The old man standing in a snowy town street with a stack of straw hats, people hurrying by; he looks a little sad but gentle."},
+        {"text": "かえりみち、ゆきの なかに、おじぞうさまが ろくにん。あたまに ゆきが つもって、さむそうです。",
+         "speech": "帰り道、雪の中に、お地蔵様が六人。頭に雪が積もって、寒そうです。",
+         "image": "Six small stone Jizo statues in a row by a snowy path, snow on their heads; the old man stopping to look at them kindly.",
+         "ask": {"question": "おじいさんは、どうすると おもう？", "speech": "おじいさんは、どうすると思う？"}},
+        {"text": "おじいさんは、うれのこった かさを おじぞうさまに かぶせました。かさは いつつ。たりない ひとりには、じぶんの てぬぐいを かぶせて あげました。",
+         "speech": "おじいさんは、売れ残った笠をお地蔵様にかぶせました。笠は五つ。足りない一人には、自分の手ぬぐいをかぶせてあげました。",
+         "image": "The old man placing straw hats on the Jizo statues' heads, and his own cloth towel on the last one; the statues seem to smile warmly."},
+        {"text": "その よる。そとから「よいさ、よいさ」と こえが きこえて きました。",
+         "speech": "その夜。外から、「よいさ、よいさ」と声が聞こえてきました。",
+         "image": "Night, the old couple inside their house by the fire, listening curiously toward the snowy door; moonlight; cozy, mysterious but warm."}
+      ],
+      "finale": {"question": "ここから さきは、きみの おはなし！ だれが きたと おもう？ なにが おきたかな？",
+                 "speech": "ここから先は、君のお話！誰が来たと思う？何が起きたかな？",
+                 "setup": "おじいさんは売れ残った笠を雪の中のお地蔵様六人にかぶせてあげた。その夜、外から「よいさ、よいさ」と声が聞こえた。"},
+      "ending": [
+        {"text": "とを あけると、おもちや おやさいが いっぱい！ ゆきの なかを、かさを かぶった おじぞうさまたちが かえって いきました。ふたりは さっそく おもちを やいて、ぷうっと ふくらむのを ながめました。",
+         "speech": "戸を開けると、お餅やお野菜がいっぱい！雪の中を、笠をかぶったお地蔵様たちが帰っていきました。二人はさっそくお餅を焼いて、ぷうっと膨らむのを眺めました。",
+         "image": "Outside the open door, piles of rice cakes and vegetables on the snow; the six Jizo statues in straw hats walking away in a line under the moon; the old couple overjoyed."}
+      ]
+    },
+    {
+      "id": "bremen",
+      "title": "ブレーメンの おんがくたい",
+      "title_speech": "ブレーメンの音楽隊",
+      "origin": "グリムの おはなし",
+      "cast": "An old gray donkey, a brown dog, a striped orange cat, a white rooster with a red comb; three goofy robbers in striped shirts (comical, not scary).",
+      "scenes": [
+        {"text": "としを とった ろばが「ブレーメンの まちで、おんがくたいに はいろう」と、たびに でました。",
+         "speech": "年をとったロバが、「ブレーメンの町で、音楽隊に入ろう」と、旅に出ました。",
+         "image": "An old gray donkey walking happily down a country road toward a far-away town with towers, carrying a small bundle."},
+        {"text": "とちゅうで、いぬ、ねこ、にわとりに あいました。「いっしょに いこう！」 よにんの たびが はじまりました。",
+         "speech": "途中で、犬、猫、ニワトリに会いました。「一緒に行こう！」四人の旅が始まりました。",
+         "image": "The donkey, a brown dog, an orange striped cat and a white rooster walking together on the road, singing joyfully."},
+        {"text": "よるに なりました。もりの なかで、あかりの ついた いえを みつけました。まどから のぞくと、どろぼうたちが ごちそうを たべて います。",
+         "speech": "夜になりました。森の中で、明かりのついた家を見つけました。窓からのぞくと、泥棒たちがごちそうを食べています。",
+         "image": "Night forest, a small house with warm lit window; the four animals peeking through the window at three goofy robbers in striped shirts feasting at a table.",
+         "ask": {"question": "どうやって、どろぼうを おいだすと おもう？", "speech": "どうやって、泥棒を追い出すと思う？"}},
+        {"text": "ろばの せなかに いぬ、いぬの せなかに ねこ、ねこの うえに にわとり。みんなで いっせいに なきました。「ヒヒーン！ ワン！ ニャー！ コケコッコー！」",
+         "speech": "ロバの背中に犬、犬の背中に猫、猫の上にニワトリ。みんなで一斉に鳴きました。「ヒヒーン！ワン！ニャー！コケコッコー！」",
+         "image": "The four animals stacked on each other (donkey, dog, cat, rooster on top) in front of the window, all singing loudly; funny silhouette."},
+        {"text": "どろぼうたちは「おばけだー！」と びっくりして、にげて いきました。",
+         "speech": "泥棒たちは「おばけだー！」とびっくりして、逃げていきました。",
+         "image": "The three goofy robbers running away comically into the forest, tripping over each other; the animals cheering."}
+      ],
+      "finale": {"question": "ここから さきは、きみの おはなし！ このあと、よにんは どうすると おもう？",
+                 "speech": "ここから先は、君のお話！このあと、四人はどうすると思う？",
+                 "setup": "ロバ・犬・猫・ニワトリの四人は、森の家から泥棒を追い出した。家にはごちそうが残っている。"},
+      "ending": [
+        {"text": "よにんは その いえが すっかり きにいりました。ろばは ひひーん、いぬは わん、ねこは にゃあ、にわとりは こけこっこー。まいばん、おんがくかいです。",
+         "speech": "四人はその家がすっかり気に入りました。ろばはヒヒーン、犬はワン、猫はニャア、鶏はコケコッコー。毎晩、音楽会です。",
+         "image": "The four animals living happily in the cozy forest house, playing music together with simple instruments, warm light."}
+      ]
+    }
+  ]
+}

@@ -1,6 +1,12 @@
-const CACHE_NAME = "oyako-story-shell-v2";
+const CACHE_NAME = "ehon-shell-v3";
 const SHELL = [
-  "/static/demo.html",
+  "/static/app.html",
+  "/static/app/app.css",
+  "/static/app/core.js",
+  "/static/app/main.js",
+  "/static/app/talk.js",
+  "/static/app/kami.js",
+  "/static/app/tales.js",
   "/static/terms.html",
   "/static/privacy.html",
   "/static/beta-guide.html",
