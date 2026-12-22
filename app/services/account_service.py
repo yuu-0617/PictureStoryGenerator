@@ -7,6 +7,7 @@ import hmac
 import re
 import secrets
 import sqlite3
+import unicodedata
 import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -171,8 +172,19 @@ class AccountService:
         return hashlib.sha256(token.encode("ascii")).hexdigest()
 
     @staticmethod
-    def _invite_hash(code: str) -> str:
-        normalized = code.strip().upper()
+    def _normalize_invite(code: str) -> str:
+        """全角・空白・ハイフンの違いや、O と 0 などの打ちまちがいをそろえる。"""
+        plain = unicodedata.normalize("NFKC", code).strip().upper()
+        letters = re.sub(r"[^A-Z0-9]", "", plain)
+        match = re.search(r"BETA([0-9A-FOIL]{12})$", letters)
+        if not match:
+            return plain
+        body = match[1].translate(str.maketrans("OIL", "011"))
+        return f"BETA-{body[:6]}-{body[6:]}"
+
+    @classmethod
+    def _invite_hash(cls, code: str) -> str:
+        normalized = cls._normalize_invite(code)
         if not normalized:
             raise BetaInviteError("招待コードを入力してください")
         return hashlib.sha256(normalized.encode("utf-8")).hexdigest()

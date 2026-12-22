@@ -9,7 +9,7 @@ import {session, goHome, mountTane, showEnough, needConsentAgain, refreshUsage} 
 import {playDrawingStory, openRest} from "./kami.js";
 
 const MAX_TURNS = 3;
-const talk = {runId: 0, file: null, imageUrl: "", analysis: null, conv: [], lastUrl: "", skip: false, rec: null, undo: null};
+const talk = {runId: 0, file: null, imageUrl: "", analysis: null, conv: [], lastUrl: "", skip: false, rec: null, undo: null, next: null, turn: 0};
 const alive = (id) => id === talk.runId && !$(".talk").hidden;
 
 function tane() { return mountTane($("#talk-tane")); }
@@ -30,6 +30,8 @@ export function startPictureTalk(file) {
 
 // ready: 先に作り始めておいた声（あれば待つだけ）
 async function speak(id, text, speech, ready = null) {
+  const turn = ++talk.turn; // 「ちがうよ」で止めたあとに、遅れて届いた声を鳴らさない
+  const alive = (n) => n === talk.runId && turn === talk.turn && !$(".talk").hidden;
   aiSays(text);
   setTane("thinking");
   let url = null;
@@ -78,6 +80,21 @@ async function hear(id) {
   }
 }
 
+// 聞きまちがい → ひとつ前の質問に戻って、言い直してもらう
+async function sayAgain(id) {
+  const {question} = talk.conv.pop();
+  $("#talk-undo").hidden = true;
+  childSays("");
+  aiSays("ごめんね、もういっかい おしえて くれる？");
+  setTane("talking");
+  await play(filler("gomen"));
+  if (alive(id)) {
+    aiSays(question.text);
+    setTane("idle");
+  }
+  return question;
+}
+
 async function handleError(error, id) {
   if (!alive(id)) return;
   if (error instanceof ApiError && error.status === 403) return needConsentAgain();
@@ -119,15 +136,7 @@ async function run(id) {
       if (!alive(id)) return;
       if (answer === null) break;
       if (answer.undo) {
-        // 聞きまちがい → ひとつ前の質問に戻って、言い直してもらう
-        const last = talk.conv.pop();
-        question = last.question;
-        childSays("");
-        aiSays("ごめんね、もういっかい おしえて くれる？");
-        setTane("talking");
-        await play(filler("gomen"));
-        aiSays(question.text);
-        setTane("idle");
+        question = await sayAgain(id);
         continue;
       }
       $("#talk-undo").hidden = true;
@@ -149,27 +158,24 @@ async function run(id) {
       });
       if (!alive(id)) return;
       const said = [reply.reaction, reply.next_question].filter(Boolean).join(" ");
-      $("#talk-undo").hidden = false; // 返事で「〇〇なんだね」と言い直す。違ったら押せる
-      await speak(id, said, reply.speech);
-      if (reply.done) {
-        // 最後の答えも、言い直しを聞いてから少しだけ「ちがうよ」を待つ
-        const undo = await Promise.race([
-          new Promise((resolve) => { talk.undo = () => resolve(true); }),
-          sleep(4500).then(() => false)
-        ]);
-        talk.undo = null;
-        if (undo && alive(id)) {
-          const last = talk.conv.pop();
-          question = last.question;
-          aiSays("ごめんね、もういっかい おしえて くれる？");
-          setTane("talking");
-          await play(filler("gomen"));
-          aiSays(question.text);
-          setTane("idle");
-          continue;
-        }
-        break;
+      // 返事で「〇〇なんだね」と言い直す。ちがったら、話の途中でもすぐ押せる
+      const pressed = new Promise((resolve) => {
+        const cut = (undo) => () => { talk.undo = talk.next = null; talk.turn += 1; stopVoice(); resolve(undo); };
+        talk.undo = cut(true);  // ちがうよ
+        talk.next = cut(false); // えほんに する
+      });
+      $("#talk-undo").hidden = false;
+      const spoken = speak(id, said, reply.speech)
+        .then(() => (reply.done ? sleep(4500) : null)) // 最後の答えのあとも、少しだけ待つ
+        .then(() => false);
+      const undo = await Promise.race([pressed, spoken]);
+      talk.undo = talk.next = null;
+      if (!alive(id)) return;
+      if (undo) {
+        question = await sayAgain(id);
+        continue;
       }
+      if (reply.done) break;
       question = {text: reply.next_question, speech: ""};
     }
     if (!alive(id)) return;
@@ -220,6 +226,7 @@ async function makeStory(id) {
 
 function closeTalk(home = true) {
   talk.runId += 1;
+  talk.undo = talk.next = null;
   talk.rec?.cancel();
   stopVoice();
   releaseMicrophone(); // マイクを使っているあいだは、iPhone の音が小さくなるため
@@ -246,10 +253,14 @@ $("#pic-yes").addEventListener("click", async () => {
 });
 $("#pic-no").addEventListener("click", goHome);
 $("#talk-close").addEventListener("click", () => closeTalk(true));
-$("#talk-skip").addEventListener("click", () => { talk.skip = true; talk.rec?.cancel(); });
+$("#talk-skip").addEventListener("click", () => {
+  talk.skip = true;
+  talk.rec?.cancel();
+  talk.next?.(); // 返事の途中でも、すぐ次へ
+});
 $("#talk-undo").addEventListener("click", () => {
   unlockAudio();
-  if (talk.undo) return talk.undo(); // 最後の答えのあとに押された
+  if (talk.undo) return talk.undo(); // たねの子が話している途中や、最後の答えのあとに押された
   talk.rec?.cancel({undo: true});   // 次の答えを待っているあいだに押された → ひとつ前の質問へ
 });
 $("#talk-replay").addEventListener("click", () => {

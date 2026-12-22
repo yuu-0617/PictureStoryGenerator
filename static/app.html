@@ -33,6 +33,7 @@
             <ellipse cx="122" cy="112" rx="9" ry="11" fill="#4a3428"/>
             <circle cx="81" cy="108" r="3" fill="#fff"/><circle cx="125" cy="108" r="3" fill="#fff"/>
           </g>
+          <g class="eyes-closed"><path d="M68 111 Q78 121 88 111 M112 111 Q122 121 132 111" stroke="#4a3428" stroke-width="5" fill="none" stroke-linecap="round"/></g>
           <ellipse cx="64" cy="134" rx="10" ry="7" fill="#f08a7a" opacity=".55"/>
           <ellipse cx="136" cy="134" rx="10" ry="7" fill="#f08a7a" opacity=".55"/>
           <ellipse class="mouth" cx="100" cy="140" rx="11" ry="9" fill="#c0504a"/>
@@ -63,6 +64,7 @@
           <ellipse cx="122" cy="112" rx="9" ry="11" fill="#4a3428"/>
           <circle cx="81" cy="108" r="3" fill="#fff"/><circle cx="125" cy="108" r="3" fill="#fff"/>
         </g>
+        <g class="s-eyes-closed"><path d="M68 111 Q78 121 88 111 M112 111 Q122 121 132 111" stroke="#4a3428" stroke-width="5" fill="none" stroke-linecap="round"/></g>
         <ellipse cx="64" cy="134" rx="10" ry="7" fill="#f08a7a" opacity=".55"/>
         <ellipse cx="136" cy="134" rx="10" ry="7" fill="#f08a7a" opacity=".55"/>
         <path d="M90 138 Q100 148 110 138" stroke="#c0504a" stroke-width="5" fill="none" stroke-linecap="round"/>
@@ -89,7 +91,7 @@
       <p class="lead">現在は、ご招待したご家庭限定のお試し版です。</p>
       <label>メールアドレス<input id="acc-email" type="email" autocomplete="email" inputmode="email"></label>
       <label>パスワード（10文字以上）<input id="acc-password" type="password" autocomplete="new-password" minlength="10"></label>
-      <label id="acc-invite-wrap">招待コード<input id="acc-invite" type="text" autocomplete="one-time-code" autocapitalize="characters"></label>
+      <label id="acc-invite-wrap">招待コード<input id="acc-invite" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="BETA-XXXXXX-XXXXXX"></label>
       <label class="check" id="acc-terms-wrap"><input id="acc-terms" type="checkbox">
         <span><a href="/static/terms.html" target="_blank" rel="noopener">利用規約</a>と<a href="/static/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>を読み、同意します。</span></label>
       <p class="status" id="acc-status" role="status"></p>
@@ -131,7 +133,12 @@
     <div class="step" data-step="done" hidden>
       <div class="done-art"><div class="tane-slot"></div></div>
       <h1>準備が完了しました</h1>
-      <p class="lead">ここからは、お子さんに渡してください。<br>設定は、右上の鍵のボタンから暗証番号で開けます。</p>
+      <ol class="how">
+        <li><b>えを みせる</b>：お子さんの絵の写真を選びます。</li>
+        <li><b>おして はなす</b>：オレンジのボタンを押したまま話し、離します。</li>
+        <li><b>かみしばい</b>：お話が始まります。終わったら、画面を置いて遊びましょう。</li>
+      </ol>
+      <p class="lead">最初の1冊は、隣で一緒に見てください。設定は、右上の鍵のボタンから暗証番号で開けます。</p>
       <button class="primary wide" id="setup-finish">お子さんの画面へ</button>
     </div>
   </section>
@@ -295,7 +302,7 @@
       <p class="status" id="child-status" role="status"></p>
     </div>
     <div class="tab" data-panel="voice" hidden>
-      <p class="lead">キャラクターの声です。語りの声は変わりません。</p>
+      <p class="lead">キャラクターの声です。選ぶと、すぐに保存されます。語りの声は変わりません。</p>
       <div class="voice-pick" data-voice-pick></div>
     </div>
     <div class="tab" data-panel="rules" hidden>
@@ -329,6 +336,12 @@
       <p class="status" id="account-status" role="status"></p>
     </div>
   </section>
+
+  <!-- 規約・使い方など。アプリの上に重ねて開くので、閉じると元の画面と入力がそのまま残る -->
+  <dialog class="doc-sheet" id="doc-sheet" aria-labelledby="doc-title">
+    <header><b id="doc-title"></b><button type="button" id="doc-close">閉じる</button></header>
+    <iframe id="doc-frame" title="文書"></iframe>
+  </dialog>
 
   <script type="module" src="/static/app/main.js"></script>
 </body>

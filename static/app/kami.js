@@ -10,6 +10,26 @@ const kami = {runId: 0, front: null, back: null, regions: [], rec: null, choice:
 const alive = (id) => id === kami.runId && !$(".kami").hidden;
 
 // ---------- 絵を寄せる・めくる ----------
+// 絵の要素が見つからないときに、代わりに寄せる所
+const SIDES = [{label: "_left", box_2d: [150, 0, 850, 560]}, {label: "_right", box_2d: [150, 440, 850, 1000]}];
+
+// 1枚の絵でも場面が変わって見えるように、同じ見せ方を続けない。最初と最後は絵の全体
+function planShots(scenes) {
+  let spots = [...new Set(kami.regions.map((r) => r.label))];
+  if (spots.length < 2) spots = [...spots, ...SIDES.map((r) => r.label)];
+  let before = "", turn = 0;
+  return scenes.map((scene, i) => {
+    let label = scene.focus || "ぜんたい";
+    if (i === 0 || i === scenes.length - 1) label = "ぜんたい";
+    else if (label === "ぜんたい" || label === before) {
+      while (spots[turn % spots.length] === before) turn += 1;
+      label = spots[turn % spots.length];
+      turn += 1;
+    }
+    before = label;
+    return label;
+  });
+}
 function focusTransform(img, label, drift = 1) {
   const win = $("#kami-window");
   const W = win.clientWidth, H = win.clientHeight;
@@ -19,7 +39,7 @@ function focusTransform(img, label, drift = 1) {
   const dw = iw * base, dh = ih * base;
   img.style.width = `${dw}px`;
   img.style.height = `${dh}px`;
-  const region = kami.regions.find((r) => r.label === label);
+  const region = kami.regions.find((r) => r.label === label) || SIDES.find((r) => r.label === label);
   let z = 1, cx = dw / 2, cy = dh / 2;
   if (region) {
     const [y0, x0, y1, x1] = region.box_2d.map((v) => v / 1000);
@@ -36,7 +56,7 @@ function focusTransform(img, label, drift = 1) {
 
 function setFocus(card, label, {animate = false, drift = 1} = {}) {
   const img = card.querySelector("img");
-  img.style.transition = animate ? "transform 8s linear" : "none";
+  img.style.transition = animate ? (animate === "move" ? "transform 5s cubic-bezier(.3,0,.3,1)" : "transform 8s linear") : "none";
   img.style.transform = focusTransform(img, label, drift);
 }
 
@@ -49,11 +69,12 @@ function loadImage(img, src) {
 }
 
 // いまの絵を横へ引き抜いて、次の場面（src の絵の label の所）を見せる
-async function pullTo(id, src, label) {
+// from を渡すと、そこから label の所まで、はっきり動く
+async function pullTo(id, src, label, from = "") {
   const out = kami.front, next = kami.back;
   await loadImage(next.querySelector("img"), src);
   if (!alive(id)) return;
-  setFocus(next, label);
+  setFocus(next, from || label);
   next.style.transition = "none";
   next.style.transform = "none";
   next.style.zIndex = 1;
@@ -65,7 +86,7 @@ async function pullTo(id, src, label) {
   out.style.transform = "none";
   out.style.zIndex = 0;
   kami.front = next; kami.back = out;
-  if (alive(id)) requestAnimationFrame(() => setFocus(next, label, {animate: true, drift: 1.07}));
+  if (alive(id)) requestAnimationFrame(() => setFocus(next, label, from ? {animate: "move"} : {animate: true, drift: 1.07}));
 }
 
 async function say(id, url, text, kind = "") {
@@ -201,9 +222,12 @@ async function runDrawing(id) {
   const main = kami.regions[0]?.label || "ぜんたい";
   await opening(id, data.title, data.audio_url_title);
   const scenes = data.scenes?.length ? data.scenes : [{text: data.story_text, focus: "ぜんたい", audio_url: data.audio_url_narrator}];
-  for (const scene of scenes) {
+  const shots = planShots(scenes);
+  const spot = kami.regions[0]?.label || "_left";
+  for (const [i, scene] of scenes.entries()) {
     if (!alive(id)) return;
-    await pullTo(id, image, scene.focus);
+    // 寄る場面は全体から近づき、全体の場面は寄った所から引く
+    await pullTo(id, image, shots[i], shots[i] === "ぜんたい" ? spot : "ぜんたい");
     await say(id, scene.audio_url, scene.text);
   }
   if (!alive(id)) return;
