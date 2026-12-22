@@ -284,6 +284,10 @@ def test_consent_analyze_story_list_and_delete(
     assert "星へ進む" in ending_response.json()["ending_text"]
     assert fake_ai.ending_calls == 2  # 先に作った分を使い、作り直していない
     assert not main._ending_tasks  # 選ばれなかった方も片づいた
+    line_voice = client.post(
+        "/api/v1/story/ending-voice", json={"consent_id": consent_id, "book_id": book_id}
+    )
+    assert line_voice.json() == {"audio_url_character": "/static/audio/ending_character.wav"}
     assert sorted(p for p, _, _ in spoken if p.startswith("ending")) == [
         "ending_character", "ending_narrator"]  # 選ばれた方の声だけ
     again = client.post(
@@ -461,3 +465,87 @@ def test_bedtime_story_does_not_make_unused_title_voice(tmp_path: Path, monkeypa
     day = make("day")
     assert sorted(made) == ["character", "choices", "scene", "scene", "title"]
     assert "title" in day.audio_url_title and "choices" in day.audio_url_choices
+
+
+def _run_ending(tmp_path, monkeypatch, *, delete_before_line: bool):
+    """語りはすぐでき、セリフは gate が開くまでできない、という順番で結末を作る。"""
+    import asyncio
+    import wave
+
+    audio = tmp_path / "audio"
+    audio.mkdir()
+    service = ProductDataService(
+        database_path=tmp_path / "app.db", media_root=tmp_path / "media", audio_root=audio
+    )
+
+    def wav(name):
+        with wave.open(str(audio / name), "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(24000)
+            out.writeframes(b"\x00\x00" * 240)
+        return f"/static/audio/{name}"
+
+    consent_id = service.create_consent(
+        guardian_id="g", guardian_confirmed=True, policy_version="t", purposes=["絵本"]
+    )["consent_id"]
+    analysis_id = service.save_analysis(
+        guardian_id="g", consent_id=consent_id, image_bytes=b"x", media_type="image/png",
+        result={"image_description": "くも", "question": "どこ？"},
+    )
+    book_id = service.save_story(
+        guardian_id="g", consent_id=consent_id, analysis_id=analysis_id,
+        child_display_name="はる", experience_mode="day", child_reply="そら",
+        story={"title": "くも", "narration": "くも。", "character_line": "いこう。",
+               "next_question": "", "choices": ["星へ進む", "月へ進む"]},
+        audio_url_narrator=wav("n.wav"), audio_url_character=wav("c.wav"),
+        audio_url_full=wav("f.wav"), ai_provider="t", ai_model="t", tts_config={},
+    )
+    monkeypatch.setattr(main, "AUDIO_DIR", audio)
+    monkeypatch.setattr(main, "product_data_service", service)
+    monkeypatch.setattr(main, "multimodal_service", FakeMultimodalService())
+    ids = {"consent_id": consent_id, "book_id": book_id}
+
+    async def scenario():
+        gate = asyncio.Event()
+
+        async def fake_synthesize(text, role, prefix, voice=None):
+            if role == "character":
+                await gate.wait()
+            return wav(f"{prefix}.wav")
+
+        monkeypatch.setattr(main, "_synthesize", fake_synthesize)
+        first = await asyncio.wait_for(main.continue_story(
+            main.StoryContinuationRequest(
+                **ids, selected_choice="星へ進む", child_name="はる"), {"id": "g"}), 5)
+        assert first.audio_url_narrator.endswith("ending_narrator.wav")  # セリフを待たずに返る
+        assert book_id in main._ending_voice_tasks
+        if delete_before_line:
+            service.delete_book(consent_id, book_id, "g")
+            task = main._ending_voice_tasks[book_id]
+            gate.set()
+            return await task
+        waiting = asyncio.create_task(
+            main.ending_voice(main.EndingVoiceRequest(**ids), {"id": "g"}))
+        await asyncio.sleep(0.05)
+        assert not waiting.done()
+        gate.set()
+        return (await waiting)["audio_url_character"]
+
+    result = asyncio.run(scenario())
+    assert not main._ending_voice_tasks
+    return result, audio, service, ids
+
+
+def test_ending_starts_before_character_voice_is_ready(tmp_path, monkeypatch) -> None:
+    url, audio, service, ids = _run_ending(tmp_path, monkeypatch, delete_before_line=False)
+    assert url.endswith("ending_character.wav")
+    book = service.get_book(ids["consent_id"], ids["book_id"], "g")
+    assert book["ending_audio_url_character"] == url
+    assert (audio / Path(book["ending_audio_url_full"]).name).exists()
+
+
+def test_deleting_book_leaves_no_late_voice(tmp_path, monkeypatch) -> None:
+    url, audio, _, _ = _run_ending(tmp_path, monkeypatch, delete_before_line=True)
+    assert url is None
+    assert list(audio.iterdir()) == []  # あとからできた声も残らない

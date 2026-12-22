@@ -205,6 +205,11 @@ async function runDrawing(id) {
           child_name: childName(), child_age: store.data.child.age, child_avoid: store.data.child.avoid, voice: store.data.voice}
       });
       data.ending = ending;
+      // セリフの声は、語りを流しているあいだに仕上がる
+      const made = ending;
+      made.characterVoice = api("/api/v1/story/ending-voice", {
+        method: "POST", json: {consent_id: store.data.consentId, book_id: data.book_id}
+      }).then((voice) => voice.audio_url_character).catch(() => null);
     } catch {
       ending = null;
     }
@@ -214,7 +219,9 @@ async function runDrawing(id) {
     await pullTo(id, image, "ぜんたい");
     await say(id, ending.audio_url_narrator, ending.ending_text);
     await pullTo(id, image, main);
-    await say(id, ending.audio_url_character, `「${ending.character_line}」`, "line");
+    const lineVoice = await ending.characterVoice;
+    await say(id, lineVoice, `「${ending.character_line}」`, "line");
+    if (!lineVoice && alive(id)) await sleep(2500); // 声がないときも、読める間をおく
   }
   await closing(id, image, (ending || data).next_action_prompt, [
     ["もういちど みる", "soft", () => { kami.runId += 1; const again = kami.runId; runDrawing(again).catch((e) => fail(e, again)); }],

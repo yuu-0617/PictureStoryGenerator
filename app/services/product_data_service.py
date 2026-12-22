@@ -392,9 +392,8 @@ class ProductDataService:
         selected_choice: str,
         ending: dict[str, Any],
         audio_url_narrator: str,
-        audio_url_character: str,
-        audio_url_full: str,
     ) -> None:
+        """結末を保存する。セリフの声はあとからできるので save_ending_voices で足す。"""
         book = self.get_book(consent_id, book_id, guardian_id)
         if selected_choice not in book["choices"]:
             raise ValueError("この作品にない選択肢です")
@@ -407,9 +406,7 @@ class ProductDataService:
                 SET branch_choice = ?, ending_text = ?,
                     ending_character_line = ?,
                     ending_next_action_prompt = ?,
-                    ending_audio_url_narrator = ?,
-                    ending_audio_url_character = ?,
-                    ending_audio_url_full = ?
+                    ending_audio_url_narrator = ?
                 WHERE id = ? AND consent_id = ? AND deleted_at IS NULL
                 """,
                 (
@@ -418,12 +415,28 @@ class ProductDataService:
                     ending["character_line"],
                     ending["next_question"],
                     audio_url_narrator,
-                    audio_url_character,
-                    audio_url_full,
                     book_id,
                     consent_id,
                 ),
             )
+
+    def save_ending_voices(
+        self, *, consent_id: str, book_id: str, audio_url_character: str,
+        audio_url_full: str | None,
+    ) -> bool:
+        """あとからできた声を足す。先に作品が消されていたら、声のファイルも消して False。"""
+        with self._lock, self._connect() as connection:
+            saved = connection.execute(
+                """
+                UPDATE storybooks
+                SET ending_audio_url_character = ?, ending_audio_url_full = ?
+                WHERE id = ? AND consent_id = ? AND deleted_at IS NULL
+                """,
+                (audio_url_character, audio_url_full, book_id, consent_id),
+            ).rowcount > 0
+            if not saved:
+                self._delete_audio_urls([audio_url_character, audio_url_full])
+        return saved
 
     def _delete_unused_analyses(
         self, connection: sqlite3.Connection, consent_id: str

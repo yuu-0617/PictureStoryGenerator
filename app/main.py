@@ -192,8 +192,6 @@ class StoryContinuationResponse(BaseModel):
     character_line: str
     next_action_prompt: str
     audio_url_narrator: str
-    audio_url_character: str
-    audio_url_full: str
     ai_mode: str
 
 
@@ -912,15 +910,38 @@ async def _write_ending(book: dict, choice: str, child_name: str, child_age, chi
     )
 
 
-async def _voice_ending(ending: dict, voice: str | None = None) -> tuple[str, str]:
-    narrator_url, character_url = await asyncio.gather(
-        _synthesize(ending.get("narration_speech") or ending["narration"], "narrator", "ending_narrator"),
-        _synthesize(
-            ending.get("character_line_speech") or ending["character_line"],
-            "character", "ending_character", voice,
-        ),
+# 結末の語りを流しているあいだに作る、セリフの声（作品の番号 → 作っている途中の処理）
+_ending_voice_tasks: dict[str, asyncio.Task] = {}
+
+
+def _discard_voice(task: asyncio.Task) -> None:
+    """使わなくなった声を消す（作り途中なら、できあがってから消す）。"""
+
+    def cleanup(done: asyncio.Task) -> None:
+        if not done.cancelled() and done.exception() is None:
+            (AUDIO_DIR / Path(done.result()).name).unlink(missing_ok=True)
+
+    task.add_done_callback(cleanup)
+
+
+async def _finish_ending_voice(
+    book: dict, consent_id: str, narrator_url: str, character_task: asyncio.Task
+) -> str | None:
+    """セリフの声を待って、1本につないで保存する。画面が閉じられても最後までやる。"""
+    character_url = await character_task
+    try:
+        full_url = await _combine_story_audio(
+            book["audio_url_narrator"], book["audio_url_character"], narrator_url, character_url
+        )
+    except HTTPException:  # つなげなくてもセリフは使える。作品が消されていたら、下で声も消える
+        full_url = None
+    saved = await run_in_threadpool(
+        lambda: product_data_service.save_ending_voices(
+            consent_id=consent_id, book_id=book["id"],
+            audio_url_character=character_url, audio_url_full=full_url,
+        )
     )
-    return narrator_url, character_url
+    return character_url if saved else None
 
 
 def _purge_old_endings() -> None:
@@ -1114,6 +1135,8 @@ async def continue_story(
         )
     if request.selected_choice not in book["choices"]:
         raise HTTPException(status_code=422, detail="この作品にない選択肢です")
+    if book.get("ending_text"):
+        raise HTTPException(status_code=409, detail="この作品の選択はすでに確定しています")
     ending = None
     cached = _ending_tasks.pop((request.book_id, request.selected_choice), None)
     for choice in book["choices"]:
@@ -1131,13 +1154,18 @@ async def continue_story(
             )
         except MultimodalAIError as exc:
             raise _friendly(502, FRIENDLY_AI_ERROR, exc) from exc
-    narrator_url, character_url = await _voice_ending(ending, request.voice)
-    full_audio_url = await _combine_story_audio(
-        book["audio_url_narrator"],
-        book["audio_url_character"],
-        narrator_url,
-        character_url,
-    )
+    # 2つの声を同時に作り始め、語りができたらすぐ返す。セリフは語りのあいだに仕上げる
+    character_task = asyncio.create_task(_synthesize(
+        ending.get("character_line_speech") or ending["character_line"],
+        "character", "ending_character", request.voice,
+    ))
+    try:
+        narrator_url = await _synthesize(
+            ending.get("narration_speech") or ending["narration"], "narrator", "ending_narrator"
+        )
+    except HTTPException:
+        _discard_voice(character_task)
+        raise
     try:
         await run_in_threadpool(
             product_data_service.save_ending,
@@ -1147,21 +1175,52 @@ async def continue_story(
             selected_choice=request.selected_choice,
             ending=ending,
             audio_url_narrator=narrator_url,
-            audio_url_character=character_url,
-            audio_url_full=full_audio_url,
         )
-    except ValueError as exc:
+    except (ValueError, ConsentNotFoundError, BookNotFoundError) as exc:
+        _discard_voice(character_task)
+        (AUDIO_DIR / Path(narrator_url).name).unlink(missing_ok=True)
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    finishing = asyncio.create_task(
+        _finish_ending_voice(book, request.consent_id, narrator_url, character_task)
+    )
+    _ending_voice_tasks[request.book_id] = finishing
+
+    def finished(task: asyncio.Task) -> None:
+        _ending_voice_tasks.pop(request.book_id, None)
+        if not task.cancelled() and task.exception() is not None:
+            logger.warning("結末のセリフの声を作れませんでした", exc_info=task.exception())
+
+    finishing.add_done_callback(finished)
     return StoryContinuationResponse(
         selected_choice=request.selected_choice,
         ending_text=ending["narration"],
         character_line=ending["character_line"],
         next_action_prompt=ending["next_question"],
         audio_url_narrator=narrator_url,
-        audio_url_character=character_url,
-        audio_url_full=full_audio_url,
         ai_mode=ending["ai_mode"],
     )
+
+
+class EndingVoiceRequest(BaseModel):
+    consent_id: str
+    book_id: str
+
+
+@app.post("/api/v1/story/ending-voice")
+async def ending_voice(
+    request: EndingVoiceRequest,
+    guardian: dict = Depends(current_guardian),
+):
+    """結末のセリフの声を受け取る（まだなら、できるまで待つ）。作れなかったら null。"""
+    await _load_day_book(request.consent_id, request.book_id, guardian)
+    task = _ending_voice_tasks.get(request.book_id)
+    if task:
+        try:
+            return {"audio_url_character": await asyncio.shield(task)}
+        except Exception:  # noqa: BLE001 - 記録は finished で残す。画面は文字だけで進む
+            return {"audio_url_character": None}
+    book = await _load_day_book(request.consent_id, request.book_id, guardian)
+    return {"audio_url_character": book.get("ending_audio_url_character")}
 
 
 @app.post("/api/v1/generate-story", response_model=StoryResponse)

@@ -118,6 +118,10 @@ def test_book_can_be_saved_listed_and_deleted(
             "next_question": "星を描こう。",
         },
         audio_url_narrator="/static/audio/ending-narrator.wav",
+    )
+    assert data_service.save_ending_voices(
+        consent_id=consent_id,
+        book_id=book_id,
         audio_url_character="/static/audio/ending-character.wav",
         audio_url_full="/static/audio/ending-full.wav",
     )
