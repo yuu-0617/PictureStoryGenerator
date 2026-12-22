@@ -75,7 +75,13 @@ export const store = {
 // 「すべて削除」のとき、旧版の置き場所に残った分も消す
 export const forgetOldChild = () => localStorage.removeItem(OLD_CHILD_KEY);
 
-export const childName = () => store.data.child.name || "きみ";
+// 呼び捨てにしない。保護者が選んだ「ちゃん・くん・さん」を付ける（選ぶ前は「さん」、"" は付けない）
+export const CALLS = ["ちゃん", "くん", "さん", ""];
+export function calledName({name = "", call = "さん"} = {}) {
+  const base = name.trim();
+  return !base || /(ちゃん|くん|さん|さま|君|様)$/.test(base) ? base : base + call;
+}
+export const childName = () => calledName(store.data.child) || "きみ";
 
 export async function hashPin(pin, salt) {
   const bytes = new TextEncoder().encode(`${salt}:${pin}`);

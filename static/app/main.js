@@ -1,6 +1,6 @@
 // えほんのたね — 起動・スプラッシュ・はじめての準備・ホーム・暗証番号・設定
 import {
-  $, $$, api, ApiError, store, show, onShow, sleep, play, unlockAudio, filler, helpVoice, keepHelpVoices, forgetOldChild, hashPin, isBedtime,
+  $, $$, api, ApiError, store, show, onShow, sleep, play, unlockAudio, filler, helpVoice, keepHelpVoices, forgetOldChild, calledName, CALLS, hashPin, isBedtime,
   currentScreen
 } from "./core.js";
 import {startPictureTalk} from "./talk.js";
@@ -25,7 +25,12 @@ function renderChildForm(root) {
   const c = store.data.child;
   root.dataset.uid ||= Math.random().toString(36).slice(2); // 2つの入力欄で年齢の選択が混ざらないように
   root.innerHTML = `
-    <label>呼び名<input data-f="name" type="text" maxlength="20" placeholder="例：はる（本名でなくても構いません）"></label>
+    <label>呼び名<input data-f="name" type="text" maxlength="16" placeholder="例：はる（本名でなくても構いません）"></label>
+    <label>呼び方</label>
+    <fieldset class="age-chips call-chips" aria-label="呼び方">
+      ${CALLS.map((v) => `<label><input type="radio" name="call-${root.dataset.uid}" value="${v}"><span>${v || "付けない"}</span></label>`).join("")}
+      <p class="note" data-call-preview></p>
+    </fieldset>
     <label>年齢</label>
     <fieldset class="age-chips" aria-label="年齢">
       ${[["", "答えない"], ["2", "2歳"], ["3", "3歳"], ["4", "4歳"], ["5", "5歳"], ["6", "6歳"], ["7", "7歳以上"]]
@@ -34,16 +39,25 @@ function renderChildForm(root) {
     <label>好きなもの <small>（任意）</small><input data-f="likes" type="text" maxlength="60" placeholder="例：電車、恐竜"></label>
     <label>お話に出してほしくないもの <small>（任意）</small><input data-f="avoid" type="text" maxlength="60" placeholder="例：おばけ、暗い場所"></label>`;
   $("[data-f=name]", root).value = c.name || "";
+  $(`.call-chips input[value="${c.call ?? "さん"}"]`, root).checked = true;
+  const preview = () => {
+    const {name, call} = readChildForm(root);
+    $("[data-call-preview]", root).textContent = name ? `「${calledName({name, call})}」と呼びます。` : "";
+  };
+  $("[data-f=name]", root).oninput = preview;
+  $$(".call-chips input", root).forEach((el) => { el.onchange = preview; });
   $("[data-f=likes]", root).value = c.likes || "";
   $("[data-f=avoid]", root).value = c.avoid || "";
-  const age = $(`input[value="${c.age ?? ""}"]`, root);
+  const age = $(`input[name^="age-"][value="${c.age ?? ""}"]`, root);
   if (age) age.checked = true;
+  preview();
 }
 
 function readChildForm(root) {
-  const age = $("input[type=radio]:checked", root)?.value;
+  const age = $('input[name^="age-"]:checked', root)?.value;
   return {
     name: $("[data-f=name]", root).value.trim(),
+    call: $(".call-chips input:checked", root)?.value ?? "さん",
     age: age ? Number(age) : null,
     likes: $("[data-f=likes]", root).value.trim(),
     avoid: $("[data-f=avoid]", root).value.trim()
@@ -284,7 +298,8 @@ export function goHome() {
   $(".home").classList.toggle("night", night);
   const tane = mountTane($("#home-tane"));
   tane.dataset.state = "idle";
-  $("#home-bubble").textContent = night ? `${store.data.child.name || ""}${store.data.child.name ? "、" : ""}ねる まえの おはなし しよう` : `${store.data.child.name ? `${store.data.child.name}、` : ""}なにして あそぶ？`;
+  const called = calledName(store.data.child);
+  $("#home-bubble").textContent = `${called ? `${called}、` : ""}${night ? "ねる まえの おはなし しよう" : "なにして あそぶ？"}`;
   show("home");
   keepHelpVoices();
   refreshUsage();

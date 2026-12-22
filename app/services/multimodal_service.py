@@ -222,7 +222,7 @@ def child_profile_block(
     """「この子のこと」を、AIへの指示に変える。空の項目は書かない。"""
     name = _clean_note(child_name, 20) or "きみ"
     lines = [
-        f"呼び名: {name}（このとおりに呼ぶ。「くん」「ちゃん」などを自分で付けたり変えたりしない）",
+        f"呼び名: {name}（このとおりに呼ぶ。「くん」「ちゃん」などを自分で付けたり、変えたり、省いたりしない）",
         _age_guide(child_age),
     ]
     likes = _clean_note(child_likes)
