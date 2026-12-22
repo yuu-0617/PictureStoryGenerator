@@ -34,6 +34,7 @@ load_dotenv(PROJECT_ROOT / ".env")
 from app.services.multimodal_service import (  # noqa: E402
     MultimodalAIError,
     MultimodalAIService,
+    choices_line,
 )
 from app.services.account_service import (  # noqa: E402
     AccountConflictError,
@@ -812,7 +813,7 @@ async def _create_story(
     choices = story.get("choices") or []
     choice_line = (
         story.get("choices_speech")
-        or f"つぎは どうする？ {choices[0]}？ それとも、{choices[1]}？"
+        or choices_line(choices)
         if request.experience_mode == "day" and len(choices) >= 2
         else ""
     )

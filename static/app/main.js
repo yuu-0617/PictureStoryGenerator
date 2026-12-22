@@ -59,7 +59,7 @@ const VOICES = [
 function renderVoicePick(root) {
   root.innerHTML = VOICES.map((v) => `
     <div class="voice-card" role="button" tabindex="0" data-voice="${v.id}" aria-pressed="false">
-      <span><b>${v.name}</b><small>${v.note}</small></span>
+      <span><b>${v.name}<em class="picked">✓ 選択中</em></b><small>${v.note}</small></span>
       <button class="listen" data-listen="${v.id}" aria-label="${v.name}を聞く">▶</button>
     </div>`).join("");
   const refresh = () => $$(".voice-card", root).forEach((card) =>

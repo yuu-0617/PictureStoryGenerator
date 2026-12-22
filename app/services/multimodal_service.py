@@ -48,7 +48,10 @@ class GeneratedStory(BaseModel):
     )
     choices_speech: str = Field(
         default="",
-        description="「つぎは どうする？ ○○？ それとも ○○？」を声で読む文（漢字かなまじり）",
+        description=(
+            "2つの選択肢を声で読む文（漢字かなまじり）。必ずこの形にする："
+            "「次は、どうする？ オレンジは、（choices の1つ目）。水色は、（choices の2つ目）。」"
+        ),
     )
 
 
@@ -197,6 +200,10 @@ def _age_guide(age: int | None) -> str:
         f"{age}さいの子です。少しだけ長めの4〜5文にし、"
         "ちいさな「なぜだろう？」を1つ入れてもかまいません。"
     )
+
+
+def choices_line(choices: list[str]) -> str:
+    return f"次は、どうする？ オレンジは、{choices[0]}。水色は、{choices[1]}。"
 
 
 def _avoid_rule(child_avoid: str) -> str:
@@ -446,8 +453,11 @@ regions には、主な要素（最大5個）それぞれの名前（ひらが�
             ("character_line_speech", "character_line"),
         )
         choices = story.get("choices") or []
-        if not str(story.get("choices_speech") or "").strip() and len(choices) >= 2:
-            story["choices_speech"] = f"つぎは どうする？ {choices[0]}？ それとも、{choices[1]}？"
+        if len(choices) >= 2:
+            # 文字が読めなくても選べるように、ボタンの色で言う（左がオレンジ、右が水色）
+            line = str(story.get("choices_speech") or "")
+            if not 0 <= line.find("オレンジ") < line.find("水色"):
+                story["choices_speech"] = choices_line(choices)
         return story
 
     @staticmethod
@@ -519,7 +529,8 @@ next_questionは画面を閉じた後にできる、穏やかな親子の会話�
             if experience_mode == "bedtime"
             else """
 日中の親子体験です。
-最後は、絵を描く・家族に話すなど画面外の創作活動へつなげてください。
+next_question だけで、絵を描く・家族に話すなど画面外の創作活動へつなげてください。
+物語・場面・choices には、その活動を入れないでください。
 """.strip()
         )
         prompt = f"""
@@ -547,6 +558,8 @@ next_question（{NEXT_STYLE}）を作ってください。
 {STORY_STYLE}
 日中モード用に、子どもがどちらを選んでも安全で前向きな結末へ進める
 短い選択肢を2つ作ってください。選択肢は互いに異なる行動にしてください。
+選択肢は、最後の場面のすぐあとに、お話の登場人物がすることです（絵を描く・家族に話すなど、読んでいる子どもがすることにはしない）。
+それぞれ12文字以内、ひらがなとカタカナだけで、文節ごとに空白を入れてください。
 
 利用モード:
 {mode_instruction}
@@ -844,4 +857,5 @@ __all__ = [
     "ChatTurn",
     "PictureAnalysis",
     "child_profile_block",
+    "choices_line",
 ]

@@ -100,7 +100,7 @@
     <div class="step" data-step="consent" hidden>
       <h1>絵と声の取り扱い</h1>
       <p class="lead">お話を作るために、撮影した絵の写真、お子さんの声（文字に変換するため）、「お子さんのこと」に入力した内容を、Google の AI（Gemini）に送信します。読み上げの声も、同じ AI で作ります。</p>
-      <p class="lead">録音した音声そのものは保存しません。写真と完成した紙芝居はサーバーに保存し、設定からいつでもまとめて削除できます。あとから見返す画面は、まだありません。</p>
+      <p class="lead">録音した音声そのものは保存しません。写真、完成した紙芝居、読み上げの声はサーバーに保存し、設定からいつでもまとめて削除できます。あとから見返す画面は、まだありません。</p>
       <label class="check"><input id="consent-check" type="checkbox"><span>保護者として、上記に同意します。</span></label>
       <p class="status" id="consent-status" role="status"></p>
       <button class="primary wide" id="consent-submit">同意して次へ</button>
@@ -319,10 +319,13 @@
       <a class="secondary wide" href="/static/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>
       <a class="secondary wide" href="/static/terms.html" target="_blank" rel="noopener">利用規約</a>
       <button class="secondary wide" id="logout">ログアウト</button>
-      <hr>
       <button class="primary wide" id="consent-again" hidden>もう一度、同意の画面を開く</button>
+      <div class="danger-zone">
+      <h2>データの削除</h2>
+      <p class="note">削除すると、元に戻せません。</p>
       <button class="danger wide" id="delete-data">写真・紙芝居・声をすべて削除</button>
       <button class="danger wide" id="delete-account">アカウントを削除</button>
+      </div>
       <p class="status" id="account-status" role="status"></p>
     </div>
   </section>
