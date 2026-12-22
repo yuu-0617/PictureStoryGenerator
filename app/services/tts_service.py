@@ -382,7 +382,8 @@ class GeminiTTSService:
     # これより長いときは、読む言葉以外（指示文など）を声にしている疑いがあるので作り直す。
     SECONDS_PER_CHAR_LIMIT = 0.3
     SECONDS_MARGIN = 3.0
-    CALL_TIMEOUT_SECONDS = 45
+    CALL_TIMEOUT_SECONDS = 25  # ふだんは約5秒
+    MAX_TIMEOUTS = 2  # 返事が来ないのが続いたら、子どもを待たせすぎる前にあきらめる
 
     def _decode_audio(self, audio_content: Any) -> tuple[bytes, int]:
         """AIが返した音声を (PCMの中身, サンプルレート) にする。
@@ -418,8 +419,9 @@ class GeminiTTSService:
             except Exception as exc:  # SDK error types vary by release.
                 if not self._is_rate_limited(exc) or not self.fallback_model:
                     raise
-                # 1日の上限。戻るまで（最大で1時間ごとに確かめる）予備のモデルを使う
-                self._primary_blocked_until = time.time() + 3600
+                # 上限が戻るまで予備のモデルを使う（1日の上限でも、1時間ごとに確かめる）。
+                # 「1分に10回」の上限なら、言われた秒数だけで本命の声に戻す。
+                self._primary_blocked_until = time.time() + self._block_seconds(exc)
         from google.genai import types
 
         response = self._wait(
@@ -446,6 +448,17 @@ class GeminiTTSService:
             raise TimeoutError(
                 f"Gemini TTS did not answer in {self.CALL_TIMEOUT_SECONDS}s"
             ) from exc
+
+    @staticmethod
+    def _block_seconds(exc: Exception) -> float:
+        """上限の返事の「retry in 13h6m25s」「retry in 42.5s」を秒にする（最大1時間）。"""
+        match = re.search(
+            r"retry in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?", str(exc)
+        )
+        if not match or not any(match.groups()):
+            return 3600.0
+        hours, minutes, seconds = (float((g or "0").rstrip(".")) for g in match.groups())
+        return min(3600.0, hours * 3600 + minutes * 60 + seconds + 1)
 
     @classmethod
     def _short_retry_delay(cls, exc: Exception) -> float | None:
@@ -497,6 +510,7 @@ class GeminiTTSService:
         )
 
         last_error: Exception | None = None
+        timeouts = 0
         for _ in range(4):
             try:
                 pcm, rate = self._call(normalized_text, voice)
@@ -517,6 +531,10 @@ class GeminiTTSService:
                 return str(destination)
             except Exception as exc:  # SDK error types vary by release.
                 last_error = exc
+                if isinstance(exc, TimeoutError):
+                    timeouts += 1
+                    if timeouts >= self.MAX_TIMEOUTS:
+                        break
                 # 予備のモデルは「1分に10回」まで。少し待てばよいときは待ってやり直す
                 delay = self._short_retry_delay(exc)
                 if delay is not None:

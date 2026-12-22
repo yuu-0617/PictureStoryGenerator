@@ -772,7 +772,6 @@ async def _create_story(
     )
     # 声には、漢字まじりの「声用の文」を渡す（ひらがなだけだと読み違える）
     jobs = [
-        _synthesize(story.get("title_speech") or story["title"], "narrator", "title"),
         _synthesize(
             story.get("character_line_speech") or story["character_line"],
             "character", "character", request.voice,
@@ -784,10 +783,17 @@ async def _create_story(
     ]
     if choice_line:
         jobs.append(_synthesize(choice_line, "narrator", "choices"))
+    # 題名を読むのは昼の紙芝居だけ（寝る前は流さないので作らない）
+    if request.experience_mode == "day":
+        jobs.append(
+            _synthesize(story.get("title_speech") or story["title"], "narrator", "title")
+        )
     voices = await asyncio.gather(*jobs)
-    title_url, character_url = voices[0], voices[1]
-    scene_urls = voices[2 : 2 + len(story["scenes"])]
-    choices_url = voices[-1] if choice_line else None
+    scene_count = len(story["scenes"])
+    character_url = voices[0]
+    scene_urls = voices[1 : 1 + scene_count]
+    choices_url = voices[1 + scene_count] if choice_line else None
+    title_url = voices[-1] if request.experience_mode == "day" else None
     # 保存用・寝る前モード用に、場面の声を1本につなぐ（結末をつなぐときにも使う）
     narrator_url = (
         await _combine_story_audio(*scene_urls) if len(scene_urls) > 1 else scene_urls[0]

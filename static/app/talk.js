@@ -3,7 +3,7 @@
 //      → キャラクターが答えを声でくり返して受け止める（違ったら「✖ ちがうよ」）→ 最大3往復 → 紙芝居
 import {
   $, api, ApiError, store, show, sleep, play, stopVoice, unlockAudio, filler, synthesize,
-  holdToRecord, transcribe, releaseMicrophone, isBedtime, childName
+  holdToRecord, transcribe, releaseMicrophone, isBedtime, childName, askMicrophoneOnce, shrinkPhoto, currentScreen
 } from "./core.js";
 import {session, goHome, mountTane, showEnough, needConsentAgain, refreshUsage} from "./main.js";
 import {playDrawingStory, openRest} from "./kami.js";
@@ -28,11 +28,12 @@ export function startPictureTalk(file) {
   show("confirm-pic");
 }
 
-async function speak(id, text, speech) {
+// ready: 先に作り始めておいた声（あれば待つだけ）
+async function speak(id, text, speech, ready = null) {
   aiSays(text);
   setTane("thinking");
   let url = null;
-  try { url = await synthesize(speech || text); } catch { /* 声なしでも文字で進む */ }
+  try { url = await (ready || synthesize(speech || text)); } catch { /* 声なしでも文字で進む */ }
   if (!alive(id)) return;
   if (url) {
     talk.lastUrl = url;
@@ -91,7 +92,7 @@ async function run(id) {
     setTane("talking");
     const looking = play(filler("look")).then(() => alive(id) && setTane("thinking"));
     const form = new FormData();
-    form.append("file", talk.file);
+    form.append("file", await shrinkPhoto(talk.file));
     form.append("child_name", childName());
     if (store.data.child.age) form.append("child_age", String(store.data.child.age));
     form.append("consent_id", store.data.consentId);
@@ -99,9 +100,12 @@ async function run(id) {
     form.append("voice", store.data.voice);
     talk.analysis = await api("/api/v1/analyze-picture", {method: "POST", form});
     if (!alive(id)) return;
-    await looking;
     let question = {text: talk.analysis.question, speech: talk.analysis.question_speech};
-    await speak(id, question.text, question.speech);
+    // 「どれどれ」と言っているあいだに、質問の声を作り始める
+    const questionVoice = synthesize(question.speech || question.text).catch(() => null);
+    await looking;
+    if (!alive(id)) return;
+    await speak(id, question.text, question.speech, questionVoice);
 
     while (talk.conv.length < MAX_TURNS && alive(id) && !talk.skip) {
       $("#talk-undo").hidden = talk.conv.length === 0;
@@ -145,7 +149,7 @@ async function run(id) {
         // 最後の答えも、言い直しを聞いてから少しだけ「ちがうよ」を待つ
         const undo = await Promise.race([
           new Promise((resolve) => { talk.undo = () => resolve(true); }),
-          sleep(2500).then(() => false)
+          sleep(4500).then(() => false)
         ]);
         talk.undo = null;
         if (undo && alive(id)) {
@@ -229,7 +233,11 @@ function openTalk() {
   run(talk.runId);
 }
 
-$("#pic-yes").addEventListener("click", () => { unlockAudio(); openTalk(); });
+$("#pic-yes").addEventListener("click", async () => {
+  unlockAudio();
+  await askMicrophoneOnce();
+  if (currentScreen === "confirm-pic") openTalk(); // 待つあいだに2回押されても1回だけ
+});
 $("#pic-no").addEventListener("click", goHome);
 $("#talk-close").addEventListener("click", () => closeTalk(true));
 $("#talk-skip").addEventListener("click", () => { talk.skip = true; talk.rec?.cancel(); });

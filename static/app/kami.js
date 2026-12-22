@@ -136,7 +136,10 @@ async function closing(id, src, nextPrompt, buttons) {
   refreshUsage();
 }
 
-function waitForChoice(choices) {
+// questionUrl: 聞きのがしたとき、吹き出しをさわると もういちど流す声
+function waitForChoice(choices, questionUrl) {
+  const bubble = $("#kami-text");
+  bubble.onclick = () => { unlockAudio(); stopVoice(); play(questionUrl); };
   return new Promise((resolve) => {
     const box = $("#kami-choices");
     box.replaceChildren(...choices.map((choice) => {
@@ -147,7 +150,7 @@ function waitForChoice(choices) {
     }));
     box.hidden = false;
     kami.choice = () => { box.hidden = true; resolve(null); };
-  });
+  }).finally(() => { bubble.onclick = null; });
 }
 
 // ---------- 子どもの絵の紙芝居 ----------
@@ -189,7 +192,7 @@ async function runDrawing(id) {
   if (!ending && data.audio_url_choices && choices.length === 2 && alive(id)) {
     await pullTo(id, image, "ぜんたい");
     const asking = say(id, data.audio_url_choices, "つぎは どうする？", "ask");
-    const choice = await waitForChoice(choices);
+    const choice = await waitForChoice(choices, data.audio_url_choices);
     if (!choice || !alive(id)) return;
     stopVoice();
     await asking;

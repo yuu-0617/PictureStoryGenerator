@@ -287,7 +287,14 @@ export function goHome() {
   refreshUsage();
 }
 
+// きょうの冊数か画面の時間を使い切ったか（写真をとったあとで断らないよう、先に見る）
+export function usedUp() {
+  const u = session.usage;
+  return Boolean(u) && (u.books_remaining <= 0 || u.screen_seconds_remaining <= 0);
+}
+
 export function showEnough(message) {
+  if (!message) play(filler("oshimai")); // 文字が読めなくても、終わりだと分かるように
   mountTane($("#enough-tane")).dataset.state = "sleep";
   $("#enough-msg").innerHTML = message || "きょうは ここまで。<br>また あした あそぼうね";
   show("enough");
@@ -430,7 +437,10 @@ export async function reportScreen(force = false) {
     reporting = false;
   }
 }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") reportScreen(true); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") reportScreen(true);
+  else if (session.guardian) refreshUsage(); // 開いたまま日が変わったとき、きのうの残りで断らない
+});
 
 function registerServiceWorker() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/static/sw.js").catch(() => {});
@@ -464,7 +474,12 @@ $("#delete-data").addEventListener("click", deleteData);
 $("#delete-account").addEventListener("click", deleteAccount);
 $("#enough-back").addEventListener("click", goHome);
 
-$("#pick-picture").addEventListener("click", () => unlockAudio());
+$("#pick-picture").addEventListener("click", (event) => {
+  unlockAudio();
+  if (!usedUp()) return;
+  event.preventDefault(); // 写真を選ぶ画面を開かない
+  showEnough();
+});
 $("#picture-input").addEventListener("change", (event) => {
   const file = event.target.files[0];
   event.target.value = "";

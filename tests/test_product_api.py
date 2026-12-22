@@ -422,3 +422,39 @@ def test_tales_files_are_complete():
         assert tale["finale"]["question"] and tale["finale"]["speech"] and tale["ending"]
         for scene in tale["scenes"] + tale["ending"]:
             assert scene["text"] and scene["speech"] and scene["image"]
+
+
+def test_bedtime_story_does_not_make_unused_title_voice(tmp_path: Path, monkeypatch) -> None:
+    """寝る前は題名の声を流さないので作らない。声の並びもずれない（2026-12-22）。"""
+    import asyncio
+
+    made: list[str] = []
+
+    async def fake_synthesize(text, role, prefix, voice=None):
+        made.append(prefix)
+        return f"/static/audio/{prefix}{len(made)}.wav"
+
+    async def fake_combine(*urls):
+        return "+".join(Path(u).stem for u in urls) + ".wav"
+
+    monkeypatch.setattr(main, "_synthesize", fake_synthesize)
+    monkeypatch.setattr(main, "_combine_story_audio", fake_combine)
+    monkeypatch.setattr(main, "multimodal_service", FakeMultimodalService())
+    monkeypatch.setattr(main.product_data_service, "require_active_consent", lambda *a: None)
+    monkeypatch.setattr(main.product_data_service, "save_story", lambda **k: "book")
+    monkeypatch.setattr(main.account_service, "increment_book", lambda *a: None)
+
+    def make(mode):
+        made.clear()
+        return asyncio.run(main._create_story(main.StoryRequest(
+            consent_id="c", analysis_id="a", image_description="くも", child_reply="そら",
+            child_name="はる", experience_mode=mode), {"id": "g"}))
+
+    night = make("bedtime")
+    assert made == ["character", "scene", "scene"]
+    assert night.audio_url_title is None and night.audio_url_choices is None
+    assert "scene2" in night.audio_url_full and "character1" in night.audio_url_full
+
+    day = make("day")
+    assert sorted(made) == ["character", "choices", "scene", "scene", "title"]
+    assert "title" in day.audio_url_title and "choices" in day.audio_url_choices

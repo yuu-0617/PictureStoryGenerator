@@ -1,6 +1,6 @@
 // えほんのたね — おはなしの たな（昔話・童話を、子どもと予想しながら読む）
-import {$, show, unlockAudio, isBedtime, store} from "./core.js";
-import {session, goHome, showEnough} from "./main.js";
+import {$, show, unlockAudio, isBedtime, store, askMicrophoneOnce, currentScreen} from "./core.js";
+import {session, goHome, showEnough, usedUp} from "./main.js";
 import {playTale, openRest} from "./kami.js";
 
 let tales = null;
@@ -31,7 +31,7 @@ export async function openShelf() {
   }
 }
 
-function start(tale) {
+async function start(tale) {
   // 子どもの予想から結末を作るので、1冊として数える（作れる数が残っていないときは開かない）
   if (session.usage && session.usage.books_remaining <= 0) return showEnough();
   if (isBedtime(session.settings)) {
@@ -44,7 +44,9 @@ function start(tale) {
     return;
   }
   if (!store.data.consentId) return showEnough("おうちの人を よんでね。<br><small>（設定で、もう一度 同意が ひつようです）</small>");
-  playTale(tale);
+  if (usedUp()) return showEnough(); // 画面の時間。途中で断られないように
+  await askMicrophoneOnce();
+  if (currentScreen === "shelf") playTale(tale);
 }
 
 $("#shelf-back").addEventListener("click", goHome);

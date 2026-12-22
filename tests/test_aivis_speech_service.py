@@ -4,7 +4,9 @@ from pathlib import Path
 from types import SimpleNamespace
 import wave
 
-from app.services.tts_service import AivisSpeechService, GeminiTTSService
+import pytest
+
+from app.services.tts_service import AivisSpeechError, AivisSpeechService, GeminiTTSService
 
 
 class FakeResponse:
@@ -239,3 +241,25 @@ def test_gemini_tts_uses_backup_model_when_daily_limit_is_reached(tmp_path: Path
     assert backup_calls[-1]["contents"].endswith("\nまたね。")
     with wave.open(str(tmp_path / "b.wav"), "rb") as audio:
         assert audio.getnframes() == 4800
+
+
+def test_gemini_tts_returns_to_primary_after_per_minute_limit() -> None:
+    """「1分に10回」の上限で、1時間も声が変わったままにしない（2026-12-22）。"""
+    seconds = GeminiTTSService._block_seconds
+    assert seconds(RuntimeError("429. Please retry in 42.5s.")) == 43.5
+    assert seconds(RuntimeError("429. Please retry in 1m5s")) == 66
+    assert seconds(RuntimeError("429. Please retry in 13h6m25s")) == 3600
+    assert seconds(RuntimeError("429 RESOURCE_EXHAUSTED")) == 3600
+
+
+def test_gemini_tts_gives_up_after_two_timeouts(tmp_path: Path, monkeypatch) -> None:
+    calls = []
+
+    def timed_out(self, text, voice):
+        calls.append(text)
+        raise TimeoutError("no answer")
+
+    monkeypatch.setattr(GeminiTTSService, "_call", timed_out)
+    with pytest.raises(AivisSpeechError):
+        GeminiTTSService(client=object()).generate_audio("おしまい。", tmp_path / "a.wav")
+    assert len(calls) == 2
