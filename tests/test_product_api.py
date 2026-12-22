@@ -167,6 +167,18 @@ def test_consent_analyze_story_list_and_delete(
     assert analysis["analysis_id"]
     assert fake_ai.last_profile == {"analyze_age": 4}
 
+    # 昼に使い切ると昼は断るが、寝る前の1冊は別に作れる（D-21）
+    with monkeypatch.context() as used_up:
+        full = account_service.get_usage
+        used_up.setattr(account_service, "get_usage", lambda g: {
+            **full(g), "books_remaining": 0, "screen_seconds_remaining": 0})
+        for mode, expected in (("day", 429), ("bedtime", 200)):
+            assert client.post(
+                "/api/v1/analyze-picture",
+                data={"consent_id": consent_id, "child_age": "4", "experience_mode": mode},
+                files={"file": ("picture.png", png_bytes(), "image/png")},
+            ).status_code == expected
+
     chat = client.post(
         "/api/v1/chat/turn",
         json={
@@ -454,8 +466,8 @@ def test_bedtime_story_does_not_make_unused_title_voice(tmp_path: Path, monkeypa
     monkeypatch.setattr(main, "multimodal_service", FakeMultimodalService())
     monkeypatch.setattr(main.product_data_service, "require_active_consent", lambda *a: None)
     monkeypatch.setattr(main.product_data_service, "save_story", lambda **k: "book")
-    monkeypatch.setattr(main.account_service, "increment_book", lambda *a: None)
-    monkeypatch.setattr(main.account_service, "get_usage", lambda *a: {"books_remaining": 1})
+    monkeypatch.setattr(main.account_service, "increment_book", lambda *a, **k: None)
+    monkeypatch.setattr(main.account_service, "get_usage", lambda *a: {"books_remaining": 1, "night_books_remaining": 1})
 
     def make(mode):
         made.clear()

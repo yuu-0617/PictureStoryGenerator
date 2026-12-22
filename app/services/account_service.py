@@ -107,6 +107,7 @@ class AccountService:
                     local_date TEXT NOT NULL,
                     books_created INTEGER NOT NULL DEFAULT 0,
                     screen_seconds INTEGER NOT NULL DEFAULT 0,
+                    night_books INTEGER NOT NULL DEFAULT 0,
                     updated_at TEXT NOT NULL,
                     PRIMARY KEY (guardian_id, local_date)
                 );
@@ -138,6 +139,15 @@ class AccountService:
             if "invite_id" not in guardian_columns:
                 connection.execute(
                     "ALTER TABLE guardians ADD COLUMN invite_id TEXT"
+                )
+            usage_columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(daily_usage)")
+            }
+            if "night_books" not in usage_columns:
+                connection.execute(
+                    "ALTER TABLE daily_usage"
+                    " ADD COLUMN night_books INTEGER NOT NULL DEFAULT 0"
                 )
 
     @staticmethod
@@ -461,6 +471,8 @@ class AccountService:
 
     # ベータ中の上限。声のAIは1日100回までで、1家庭が使い切るとほかの家庭が困るため（D-14）
     MAX_DAILY_BOOKS = 3
+    # 寝る前は、昼の冊数とは別に1冊。昼に使い切っても、夜に行き止まりにしない（D-21）
+    NIGHT_BOOKS = 1
 
     def update_settings(
         self,
@@ -472,7 +484,7 @@ class AccountService:
         timezone: str,
     ) -> dict[str, Any]:
         if not 1 <= daily_book_limit <= self.MAX_DAILY_BOOKS:
-            raise ValueError(f"1日の冊数は1〜{self.MAX_DAILY_BOOKS}冊で設定してください")
+            raise ValueError(f"昼の冊数は1〜{self.MAX_DAILY_BOOKS}冊で設定してください")
         if not 5 <= daily_screen_minutes <= 120:
             raise ValueError("画面時間は5〜120分で設定してください")
         if not self.TIME_PATTERN.match(bedtime_start):
@@ -500,8 +512,11 @@ class AccountService:
             )
         return self.get_settings(guardian_id)
 
-    def _local_date(self, settings: dict[str, Any]) -> str:
-        return self._now().astimezone(ZoneInfo(settings["timezone"])).date().isoformat()
+    def _local_date(self, settings: dict[str, Any], *, night: bool = False) -> str:
+        now = self._now().astimezone(ZoneInfo(settings["timezone"]))
+        if night:  # 寝る前は朝6時まで続く。0時を過ぎても、前の晩の1冊として数える
+            now = now.replace(tzinfo=None) - timedelta(hours=6)
+        return now.date().isoformat()
 
     def get_usage(self, guardian_id: str) -> dict[str, Any]:
         settings = self.get_settings(guardian_id)
@@ -514,6 +529,14 @@ class AccountService:
                 """,
                 (guardian_id, local_date),
             ).fetchone()
+            night_row = connection.execute(
+                """
+                SELECT night_books FROM daily_usage
+                WHERE guardian_id = ? AND local_date = ?
+                """,
+                (guardian_id, self._local_date(settings, night=True)),
+            ).fetchone()
+        night_books = night_row["night_books"] if night_row else 0
         usage = dict(row) if row else {"books_created": 0, "screen_seconds": 0}
         return {
             **usage,
@@ -523,6 +546,9 @@ class AccountService:
             "books_remaining": max(
                 0, settings["daily_book_limit"] - usage["books_created"]
             ),
+            "night_books_created": night_books,
+            "night_book_limit": self.NIGHT_BOOKS,
+            "night_books_remaining": max(0, self.NIGHT_BOOKS - night_books),
             "screen_seconds_remaining": max(
                 0,
                 settings["daily_screen_minutes"] * 60
@@ -530,8 +556,16 @@ class AccountService:
             ),
         }
 
-    def assert_usage_allowed(self, guardian_id: str) -> dict[str, Any]:
+    def assert_usage_allowed(
+        self, guardian_id: str, *, night: bool = False
+    ) -> dict[str, Any]:
         usage = self.get_usage(guardian_id)
+        if night:  # 画面は伏せて聞くので、画面の時間では断らない
+            if usage["night_books_remaining"] <= 0:
+                raise UsageLimitError(
+                    "寝る前の1冊は作りました。続きはまた明日にしましょう"
+                )
+            return usage
         if usage["books_remaining"] <= 0:
             raise UsageLimitError(
                 "今日の絵本冊数に達しました。続きはまた明日にしましょう"
@@ -542,22 +576,23 @@ class AccountService:
             )
         return usage
 
-    def increment_book(self, guardian_id: str) -> dict[str, Any]:
+    def increment_book(self, guardian_id: str, *, night: bool = False) -> dict[str, Any]:
         settings = self.get_settings(guardian_id)
-        local_date = self._local_date(settings)
+        local_date = self._local_date(settings, night=night)
         now = self._iso(self._now())
         with self._lock, self._connect() as connection:
             connection.execute(
                 """
                 INSERT INTO daily_usage (
-                    guardian_id, local_date, books_created,
+                    guardian_id, local_date, books_created, night_books,
                     screen_seconds, updated_at
-                ) VALUES (?, ?, 1, 0, ?)
+                ) VALUES (?, ?, ?, ?, 0, ?)
                 ON CONFLICT(guardian_id, local_date) DO UPDATE SET
-                    books_created = books_created + 1,
+                    books_created = books_created + excluded.books_created,
+                    night_books = night_books + excluded.night_books,
                     updated_at = excluded.updated_at
                 """,
-                (guardian_id, local_date, now),
+                (guardian_id, local_date, int(not night), int(night), now),
             )
         return self.get_usage(guardian_id)
 

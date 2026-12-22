@@ -669,6 +669,7 @@ async def analyze_picture(
     child_avoid: str = Form("", max_length=60),
     with_audio: bool = Form(True),
     voice: Literal["Puck", "Achernar"] | None = Form(None),
+    experience_mode: Literal["day", "bedtime"] = Form("day"),
     guardian: dict = Depends(current_guardian),
 ):
     try:
@@ -678,7 +679,9 @@ async def analyze_picture(
             guardian["id"],
         )
         await run_in_threadpool(
-            account_service.assert_usage_allowed, guardian["id"]
+            lambda: account_service.assert_usage_allowed(
+                guardian["id"], night=experience_mode == "bedtime"
+            )
         )
     except ConsentNotFoundError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -789,7 +792,8 @@ async def _create_story(
         raise HTTPException(status_code=422, detail="絵の説明と子どもの返答が必要です")
     # 画面の時間は見ない。話している途中で時間がきても、その1冊は最後まで作る
     usage = await run_in_threadpool(account_service.get_usage, guardian["id"])
-    if usage["books_remaining"] <= 0:
+    night = request.experience_mode == "bedtime"  # 寝る前は、昼とは別に1冊（D-21）
+    if usage["night_books_remaining" if night else "books_remaining"] <= 0:
         raise HTTPException(
             status_code=429, detail="今日の絵本冊数に達しました。続きはまた明日にしましょう"
         )
@@ -869,7 +873,9 @@ async def _create_story(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    await run_in_threadpool(account_service.increment_book, guardian["id"])
+    await run_in_threadpool(
+        lambda: account_service.increment_book(guardian["id"], night=night)
+    )
     return StoryResponse(
         book_id=book_id,
         title=story["title"],

@@ -277,7 +277,7 @@ hr { border: 0; border-top: 1px solid #eadccf; margin: 24px 0 8px; }
 .kami-dream.on { opacity: 1; animation: dreamy 3s ease-in-out infinite; }
 @keyframes dreamy { 50% { filter: hue-rotate(20deg) brightness(1.05); } }
 .kami-title { position: absolute; left: 6%; right: 6%; top: 50%; z-index: 5; transform: translateY(-50%) scale(.9); opacity: 0; padding: 16px 18px; border-radius: 20px; background: #fffdf6ee; text-align: center; font-size: clamp(1.4rem, 6.5vw, 2.4rem); font-weight: 800; line-height: 1.35; color: #c0504a; box-shadow: 0 8px 20px #6b3f2233; transition: opacity .5s, transform .5s; pointer-events: none; }
-.kami-title, .book b, .kami-end p, .rest-title { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.kid-q, .kami-title, .book b, .kami-end p, .rest-title { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 .kami-title.on { opacity: 1; transform: translateY(-50%) scale(1); }
 .kami-title small { display: block; font-size: .5em; color: var(--muted); margin-top: 4px; }
 .kami-text { width: 100%; max-width: 760px; min-height: 4.4em; padding: 14px 18px; border-radius: 22px; background: #fff; font-size: clamp(1.15rem, 5vw, 1.5rem); line-height: 1.65; text-align: center; box-shadow: 0 8px 20px #a0643a22; display: grid; place-items: center; word-break: keep-all; overflow-wrap: anywhere; }
@@ -331,6 +331,8 @@ hr { border: 0; border-top: 1px solid #eadccf; margin: 24px 0 8px; }
 
 .sleep { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; }
 .sleep .tane-slot { width: 170px; }
+.sleep .big-btn { max-width: 340px; }
+.sleep .big-btn[hidden] { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01s !important; animation-delay: 0s !important; transition: none !important; }
@@ -553,3 +555,13 @@ img, svg { -webkit-user-drag: none; }
 .doc-sheet header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 10px; border-bottom: 1px solid #e2d4c6; }
 .doc-sheet header button { flex: none; padding: 12px 20px; border: 0; border-radius: 999px; background: #3d2c22; color: #fff; font: inherit; font-weight: 700; }
 .doc-sheet iframe { flex: 1; width: 100%; border: 0; }
+
+/* 寝る前の「おえかきの おはなしは、また あした」 */
+.sleep.night { background: #2f3754; }
+.sleep.night .kid-q, .sleep.night .link { color: #f4ecd8; }
+.sleep .kid-q { margin: 0; }
+@media (max-height: 640px) {
+  .sleep { gap: 12px; }
+  .sleep .tane-slot { width: 120px; }
+  .sleep .kid-q { font-size: 1.3rem; }
+}
