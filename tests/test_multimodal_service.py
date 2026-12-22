@@ -257,3 +257,14 @@ def test_chat_reaction_repeats_the_child_and_has_speech():
     assert client.calls[1]["model"] == service.speech_model
     assert client.calls[1]["contents"] == "あかなんだね！ どこへ いく？"
     assert turn["speech"]  # 直せなかったときも、何か読める文がある
+
+
+def test_last_words_follow_what_comes_next():
+    """「このあとごはん」のとき、紙の遊びに誘って切り替えのじゃまをしない。"""
+    from app.services.multimodal_service import NEXT_STYLE, next_style
+
+    assert next_style("") == NEXT_STYLE
+    assert next_style("  ") == NEXT_STYLE
+    text = next_style("このあと\nごはん。カレー")
+    assert "このあと ごはん。カレー" in text
+    assert text.index("絵を描く遊びには誘わず") < text.index(NEXT_STYLE)

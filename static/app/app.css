@@ -277,6 +277,7 @@ hr { border: 0; border-top: 1px solid #eadccf; margin: 24px 0 8px; }
 .kami-dream.on { opacity: 1; animation: dreamy 3s ease-in-out infinite; }
 @keyframes dreamy { 50% { filter: hue-rotate(20deg) brightness(1.05); } }
 .kami-title { position: absolute; left: 6%; right: 6%; top: 50%; z-index: 5; transform: translateY(-50%) scale(.9); opacity: 0; padding: 16px 18px; border-radius: 20px; background: #fffdf6ee; text-align: center; font-size: clamp(1.4rem, 6.5vw, 2.4rem); font-weight: 800; line-height: 1.35; color: #c0504a; box-shadow: 0 8px 20px #6b3f2233; transition: opacity .5s, transform .5s; pointer-events: none; }
+.kami-title, .book b, .kami-end p, .rest-title { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 .kami-title.on { opacity: 1; transform: translateY(-50%) scale(1); }
 .kami-title small { display: block; font-size: .5em; color: var(--muted); margin-top: 4px; }
 .kami-text { width: 100%; max-width: 760px; min-height: 4.4em; padding: 14px 18px; border-radius: 22px; background: #fff; font-size: clamp(1.15rem, 5vw, 1.5rem); line-height: 1.65; text-align: center; box-shadow: 0 8px 20px #a0643a22; display: grid; place-items: center; word-break: keep-all; overflow-wrap: anywhere; }

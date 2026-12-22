@@ -216,7 +216,7 @@ async function runDrawing(id) {
     api("/api/v1/story/prepare-endings", {
       method: "POST",
       json: {consent_id: store.data.consentId, book_id: data.book_id, child_name: childName(),
-        child_age: store.data.child.age, child_avoid: store.data.child.avoid}
+        child_age: store.data.child.age, child_avoid: store.data.child.avoid, today_note: data.todayNote || ""}
     }).catch(() => {});
   }
   const main = kami.regions[0]?.label || "ぜんたい";
@@ -248,7 +248,8 @@ async function runDrawing(id) {
       ending = await whileWaiting(id, api("/api/v1/story/continue", {
         method: "POST",
         json: {consent_id: store.data.consentId, book_id: data.book_id, selected_choice: choice,
-          child_name: childName(), child_age: store.data.child.age, child_avoid: store.data.child.avoid, voice: store.data.voice}
+          child_name: childName(), child_age: store.data.child.age, child_avoid: store.data.child.avoid,
+          today_note: data.todayNote || "", voice: store.data.voice}
       }));
       data.ending = ending;
       // セリフの声は、語りを流しているあいだに仕上がる
