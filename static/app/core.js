@@ -129,9 +129,10 @@ export function allowPause(allowed, changed = null) {
 
 // 電話やロック画面の操作で声が止まった・動いたときも、ボタンの見た目を合わせる
 player.addEventListener("pause", () => {
-  if (hold.waiting && player.paused && !player.ended) setPaused(true);
+  const finished = player.ended || player.duration - player.currentTime < 0.3; // 声の終わりを、止められたと取りちがえない
+  if (hold.waiting && player.paused && !finished) setPaused(true);
 });
-player.addEventListener("play", () => { if (hold.waiting) setPaused(false); });
+player.addEventListener("play", () => { if (hold.waiting && !player.paused) setPaused(false); });
 
 let playToken = 0;
 export function play(url) {
