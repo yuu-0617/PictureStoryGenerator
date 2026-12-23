@@ -660,3 +660,39 @@ def test_sweep_removes_only_old_unused_voices(tmp_path) -> None:
         ai_provider="t", ai_model="t", tts_config={})
     assert service.sweep_audio() == 1
     assert {p.name for p in audio.iterdir()} == {new, other, used}
+
+
+def test_voice_file_opens_only_for_its_family(tmp_path: Path, monkeypatch) -> None:
+    audio = tmp_path / "audio"
+    audio.mkdir()
+    service = ProductDataService(
+        database_path=tmp_path / "app.db", media_root=tmp_path / "media", audio_root=audio
+    )
+    monkeypatch.setattr(main, "product_data_service", service)
+    monkeypatch.setattr(main, "account_service", AccountService(database_path=tmp_path / "app.db"))
+    monkeypatch.setattr(main, "AUDIO_DIR", audio)
+    monkeypatch.setattr(main, "COOKIE_SECURE", False)
+    name = "scene_" + "a" * 32 + ".wav"
+    url = f"{main.AUDIO_URL_PREFIX}/{name}"
+    (audio / name).write_bytes(b"0123456789")
+
+    def family(email: str) -> TestClient:
+        client = TestClient(main.app)
+        assert client.post("/api/v1/auth/register", json={
+            "email": email, "password": "long-password",
+            "terms_accepted": True, "terms_version": main.BETA_TERMS_VERSION,
+        }).status_code == 201
+        return client
+
+    mine, other = family("a@example.com"), family("b@example.com")
+    service.record_audio(mine.get("/api/v1/auth/me").json()["guardian"]["id"], url)
+
+    assert mine.get(url).content == b"0123456789"
+    # iPhone は、声を少しずつ（Range で）取りに来る
+    part = mine.get(url, headers={"Range": "bytes=2-4"})
+    assert part.status_code == 206 and part.content == b"234"
+    assert mine.head(url).status_code == 200
+    assert other.get(url).status_code == 404
+    assert TestClient(main.app).get(url).status_code == 401
+    # 用意してある声や画面は、ログインしていなくても開ける
+    assert TestClient(main.app).get("/static/app.html").status_code == 200

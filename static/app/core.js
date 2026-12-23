@@ -103,6 +103,36 @@ export function unlockAudio() {
   player.play().then(() => { unlocked = true; }).catch(() => {});
 }
 
+// 一時停止。止めているあいだは、次の声も絵も進まない（紙芝居・寝る前のお話だけで使う）
+const hold = {on: false, allowed: false, waiting: null, go: [], changed: null};
+const start = () => player.play().catch(() => { if (!hold.on) hold.waiting?.(); });
+export const isPaused = () => hold.on;
+export const unpaused = () => (hold.on ? new Promise((resolve) => hold.go.push(resolve)) : Promise.resolve());
+
+export function setPaused(on) {
+  if (on === hold.on || (on && !hold.allowed)) return;
+  hold.on = on;
+  if (on) player.pause();
+  else {
+    if (hold.waiting) start(); // 止めた所から続ける
+    hold.go.splice(0).forEach((resolve) => resolve());
+  }
+  hold.changed?.(on);
+}
+
+// 一時停止を使える場面かどうか。使えない場面へ移るときは、止めたままにしない
+export function allowPause(allowed, changed = null) {
+  if (!allowed) setPaused(false);
+  hold.allowed = allowed;
+  hold.changed = allowed ? changed : null;
+}
+
+// 電話やロック画面の操作で声が止まった・動いたときも、ボタンの見た目を合わせる
+player.addEventListener("pause", () => {
+  if (hold.waiting && player.paused && !player.ended) setPaused(true);
+});
+player.addEventListener("play", () => { if (hold.waiting) setPaused(false); });
+
 let playToken = 0;
 export function play(url) {
   const token = ++playToken;
@@ -112,18 +142,21 @@ export function play(url) {
     const done = () => {
       if (token === playToken) {
         player.onended = player.onerror = null;
+        hold.waiting = null;
       }
       resolve();
     };
     player.onended = done;
     player.onerror = done;
+    hold.waiting = done;
     player.src = url;
-    player.play().catch(done);
+    if (!hold.on) start();
   });
 }
 
 export function stopVoice() {
   playToken += 1;
+  hold.waiting = null;
   player.onended?.();
   player.pause();
 }

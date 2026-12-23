@@ -85,3 +85,9 @@ def test_policy_says_what_the_app_really_does() -> None:
         assert "beta-2026-12-22" in text  # 文面を変えたら、版もそろえる
     page = _app()
     assert 'id="consent-again"' in page  # 「すべて削除」のあと、同意しなおせる
+
+
+def test_story_can_be_paused() -> None:
+    page = _app()
+    assert 'id="kami-pause"' in page and 'id="kami-resume"' in page
+    assert "setPaused(!isPaused())" in page

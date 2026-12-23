@@ -325,6 +325,7 @@ hr { border: 0; border-top: 1px solid #eadccf; margin: 24px 0 8px; }
 .rest-title { position: relative; margin: 0; font-size: 1.6rem; font-weight: 800; }
 .rest-msg { position: relative; margin: 0; line-height: 1.7; color: #cfc6e0; }
 .rest-play { position: relative; width: 120px; height: 120px; border-radius: 50%; background: #f7e2a6; color: #1a2040; font-size: 2.6rem; box-shadow: 0 0 40px #f7e2a655; }
+.rest-play { display: grid; place-items: center; }
 .rest-play.playing { animation: glow 2.4s ease-in-out infinite; }
 @keyframes glow { 50% { box-shadow: 0 0 70px #f7e2a6aa; } }
 .link.light { color: #cfc6e0; }
@@ -565,3 +566,19 @@ img, svg { -webkit-user-drag: none; }
   .sleep .tane-slot { width: 120px; }
   .sleep .kid-q { font-size: 1.3rem; }
 }
+
+/* 一時停止（声を聞いているあいだだけ出る） */
+.ico-pause, .ico-play { width: 32px; height: 32px; fill: currentColor; stroke: currentColor; stroke-width: 2; }
+.kami-pause .ico-play, .kami-pause.paused .ico-pause, .kami-resume .ico-pause,
+.rest-play .ico-pause, .rest-play.playing .ico-play { display: none; }
+.rest-play.playing .ico-pause, .kami-pause.paused .ico-play { display: block; }
+.rest-play svg { width: 60px; height: 60px; }
+.kami-pause { position: absolute; top: var(--safe-top); left: 14px; z-index: 4; width: 60px; height: 60px; display: grid; place-items: center; border-radius: 50%; border: 3px solid var(--ink); background: var(--crayon); color: var(--ink); box-shadow: 3px 4px 0 var(--ink); }
+.kami-pause:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+.kami-resume { position: absolute; inset: 0; z-index: 6; width: 100%; height: 100%; display: grid; place-items: center; background: #3f2d2366; }
+.kami-resume span { width: 104px; height: 104px; display: grid; place-items: center; border-radius: 50%; border: 3.5px solid var(--ink); background: var(--crayon); color: var(--ink); box-shadow: 4px 6px 0 var(--ink); }
+.kami-resume svg { width: 60px; height: 60px; }
+.kami-pause[hidden], .kami-resume[hidden] { display: none; }
+@media (max-height: 700px) and (orientation: portrait) { .kami-pause { width: 50px; height: 50px; } }
+@media (max-height: 600px) and (orientation: portrait) { .kami-text { font-size: .98rem; line-height: 1.5; } }
+@media (orientation: landscape) and (max-height: 560px) { .kami-text { font-size: .95rem; line-height: 1.5; min-height: 0; padding: 10px 12px; } .kami-pause { left: auto; right: 10px; top: calc(var(--safe-top) + 62px); width: 52px; height: 52px; } }

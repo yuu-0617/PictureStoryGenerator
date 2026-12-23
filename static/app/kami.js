@@ -2,12 +2,27 @@
 // 絵は木の枠の中に出し、声が終わったら横へ引き抜いて次の場面へ（自動でめくる）。
 import {
   $, api, ApiError, store, show, sleep, play, stopVoice, unlockAudio, filler, HYOSHIGI, synthesize,
-  holdToRecord, transcribe, releaseMicrophone, childName, helpVoice
+  holdToRecord, transcribe, releaseMicrophone, childName, helpVoice, allowPause, setPaused, isPaused, unpaused
 } from "./core.js";
 import {session, goHome, mountTane, showEnough, needConsentAgain, refreshUsage} from "./main.js";
 
-const kami = {runId: 0, front: null, back: null, regions: [], rec: null, choice: null, endButtons: null};
+const kami = {runId: 0, shot: 0, front: null, back: null, regions: [], rec: null, choice: null, endButtons: null};
 const alive = (id) => id === kami.runId && !$(".kami").hidden;
+
+// ---------- 一時停止 ----------
+// 声を聞いているあいだだけボタンを出す。子どもが答える・選ぶ・待つところでは出さない
+function pausable(on) {
+  $("#kami-pause").hidden = !on;
+  allowPause(on, showPaused);
+}
+function showPaused(on) {
+  $("#kami-pause").classList.toggle("paused", on);
+  $("#kami-pause").setAttribute("aria-label", on ? "つづきを きく" : "とめる");
+  $("#kami-resume").hidden = !on;
+}
+// unlockAudio は呼ばない（流している声が、準備用の無音に入れ替わってしまう）
+$("#kami-pause").addEventListener("click", () => setPaused(!isPaused()));
+$("#kami-resume").addEventListener("click", () => setPaused(false));
 
 // ---------- 絵を寄せる・めくる ----------
 // 絵の要素が見つからないときに、代わりに寄せる所
@@ -54,6 +69,11 @@ function focusTransform(img, label, drift = 1) {
       const h = hero.box_2d.map((v) => v / 1000);
       box = [Math.min(box[0], h[0]), Math.min(box[1], h[1]), Math.max(box[2], h[2]), Math.max(box[3], h[3])];
       fitZoom = zoomFor(box, 1.12);
+      // 主役と小さい物が絵の端と端にあると、両方入れたら絵の全体と同じで動かない。主役に寄る
+      if (fitZoom < 1.25) {
+        box = h;
+        fitZoom = zoomFor(box, 1.45);
+      }
     }
     cx = (box[1] + box[3]) / 2 * dw; cy = (box[0] + box[2]) / 2 * dh;
     z = Math.max(1, Math.min(MAX_ZOOM, fitZoom));
@@ -67,7 +87,7 @@ function focusTransform(img, label, drift = 1) {
 
 function setFocus(card, label, {animate = false, drift = 1} = {}) {
   const img = card.querySelector("img");
-  img.style.transition = animate ? (animate === "move" ? "transform 5s cubic-bezier(.3,0,.3,1)" : "transform 8s linear") : "none";
+  img.style.transition = animate ? (animate === "move" ? "transform 5s cubic-bezier(.3,0,.3,1)" : "transform 16s linear") : "none";
   img.style.transform = focusTransform(img, label, drift);
 }
 
@@ -82,6 +102,8 @@ function loadImage(img, src) {
 // いまの絵を横へ引き抜いて、次の場面（src の絵の label の所）を見せる
 // from を渡すと、そこから label の所まで、はっきり動く
 async function pullTo(id, src, label, from = "") {
+  await unpaused();
+  if (!alive(id)) return;
   const out = kami.front, next = kami.back;
   await loadImage(next.querySelector("img"), src);
   if (!alive(id)) return;
@@ -97,17 +119,25 @@ async function pullTo(id, src, label, from = "") {
   out.style.transform = "none";
   out.style.zIndex = 0;
   kami.front = next; kami.back = out;
-  if (alive(id)) requestAnimationFrame(() => setFocus(next, label, from ? {animate: "move"} : {animate: true, drift: 1.07}));
+  if (!alive(id)) return;
+  requestAnimationFrame(() => setFocus(next, label, from ? {animate: "move"} : {animate: true, drift: 1.07}));
+  // 1枚の文が長いので、寄ったあとも止まって見えないよう、ゆっくり動かし続ける
+  const shot = ++kami.shot;
+  if (from) setTimeout(() => {
+    if (alive(id) && shot === kami.shot) setFocus(next, label, {animate: true, drift: 1.07});
+  }, 5100);
 }
 
 async function say(id, url, text, kind = "") {
   if (!alive(id)) return;
+  pausable(kind !== "ask");
   if (text !== undefined) {
     $("#kami-text").textContent = text;
     $("#kami-text").className = `kami-text ${kind}`;
   }
   if (url) await play(url);
   if (alive(id)) await sleep(600);
+  await unpaused();
 }
 
 function title(text, sub = "") {
@@ -124,6 +154,7 @@ function title(text, sub = "") {
 async function openStage(firstSrc) {
   kami.runId += 1;
   const id = kami.runId;
+  pausable(false);
   const cards = document.querySelectorAll(".kami-card");
   kami.front = cards[0]; kami.back = cards[1];
   kami.front.style.zIndex = 2; kami.back.style.zIndex = 0;
@@ -149,6 +180,8 @@ async function opening(id, titleText, titleUrl, sub) {
 async function closing(id, src, nextPrompt, buttons) {
   if (!alive(id)) return;
   await pullTo(id, src, "ぜんたい");
+  if (!alive(id)) return;
+  pausable(false);
   $("#kami-dream").classList.remove("on");
   $("#kami-text").textContent = "";
   title("おしまい");
@@ -189,6 +222,7 @@ function waitForChoice(choices, questionUrl) {
 // 「どうなるかな？」のあともまだなら、少し間をおいて「もうすぐ はじまるよ」を1回だけ。
 // 早くできたときは足さない。そのあとは、たねの子がゆれて待つ。
 async function whileWaiting(id, request) {
+  pausable(false);
   let ready = false;
   const settled = request.then(() => { ready = true; }, () => { ready = true; });
   const tane = mountTane($("#kami-wait-tane"));
@@ -301,6 +335,7 @@ export async function playTale(t) {
 
 // キャラクターが問いかけ、ボタンを押して答えてもらう。返り値は答えの文字（とばしたら ""）
 async function askChild(id, questionText, questionUrl) {
+  pausable(false);
   const tane = mountTane($("#kami-tane"));
   $("#kami-child").textContent = "";
   $("#kami-ask").hidden = false;
@@ -445,31 +480,46 @@ let rest = null;
 
 export function openRest({title: restTitle, urls}) {
   rest = {urls, playing: false};
+  allowPause(false);
+  restFace(false);
   $("#rest-title").textContent = restTitle || "おやすみの おはなし";
   $("#rest-msg").textContent = "▶ を おしたら、スマホを ふせて きいてね";
-  $("#rest-play").classList.remove("playing");
   show("rest");
 }
 
+// ボタンは、流れているあいだは「とめる」、止めたら「つづき」
+function restFace(sounding) {
+  $("#rest-play").classList.toggle("playing", sounding);
+  $("#rest-play").setAttribute("aria-label", sounding ? "とめる" : "きく");
+}
+function restPaused(on) {
+  restFace(!on);
+  $("#rest-msg").textContent = on ? "ちょっと おやすみ。▶ で つづきから" : "スマホを ふせて、きいてね";
+}
+
 $("#rest-play").addEventListener("click", async () => {
+  if (!rest) return;
+  if (rest.playing) return setPaused(!isPaused());
   unlockAudio();
-  if (!rest || rest.playing) return;
   rest.playing = true;
-  $("#rest-play").classList.add("playing");
-  $("#rest-msg").textContent = "スマホを ふせて、きいてね";
+  allowPause(true, restPaused);
+  restPaused(false);
   for (const url of rest.urls) {
     if (!rest?.playing) return;
     await play(url);
   }
   if (!rest?.playing) return;
   await play(filler("oshimai"));
+  if (!rest?.playing) return;
   rest.playing = false;
-  $("#rest-play").classList.remove("playing");
+  allowPause(false);
+  restFace(false);
   $("#rest-msg").textContent = "おやすみなさい";
 });
 $("#rest-close").addEventListener("click", () => {
   if (rest) rest.playing = false;
   stopVoice();
+  allowPause(false);
   goHome();
 });
 
@@ -489,6 +539,7 @@ function finish() {
   kami.choice?.();
   kami.rec?.cancel();
   stopVoice();
+  pausable(false);
   releaseMicrophone();
   title("");
   goHome();

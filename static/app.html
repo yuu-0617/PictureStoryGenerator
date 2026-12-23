@@ -205,12 +205,14 @@
   <!-- ===== 紙芝居（子ども） ===== -->
   <section class="screen kid kami" data-screen="kami" hidden>
     <button class="round-btn kami-close" id="kami-close" aria-label="とじる">✕</button>
+    <button class="kami-pause" id="kami-pause" aria-label="とめる" hidden><svg class="ico-pause" viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="11" width="8" height="26" rx="3"/><rect x="27" y="11" width="8" height="26" rx="3"/></svg><svg class="ico-play" viewBox="0 0 48 48" aria-hidden="true"><path d="M17 11 L37 24 L17 37 Z" stroke-linejoin="round"/></svg></button>
     <div class="kami-stage">
       <div class="kami-window" id="kami-window">
         <div class="kami-card"><img alt=""></div>
         <div class="kami-card"><img alt=""></div>
         <div class="kami-dream" id="kami-dream" aria-hidden="true"></div>
         <div class="kami-title" id="kami-title" aria-live="polite"></div>
+        <button class="kami-resume" id="kami-resume" aria-label="つづきを きく" hidden><span><svg class="ico-pause" viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="11" width="8" height="26" rx="3"/><rect x="27" y="11" width="8" height="26" rx="3"/></svg><svg class="ico-play" viewBox="0 0 48 48" aria-hidden="true"><path d="M17 11 L37 24 L17 37 Z" stroke-linejoin="round"/></svg></span></button>
       </div>
     </div>
     <div class="kami-side">
@@ -256,7 +258,7 @@
     <div class="rest-sky" aria-hidden="true"><span class="moon"></span><span class="star s1"></span><span class="star s2"></span><span class="star s3"></span><span class="star s4"></span></div>
     <p class="rest-title" id="rest-title">おやすみの おはなし</p>
     <p class="rest-msg" id="rest-msg">▶ を おしたら、スマホを ふせて きいてね</p>
-    <button class="rest-play" id="rest-play" aria-label="きく">▶</button>
+    <button class="rest-play" id="rest-play" aria-label="きく"><svg class="ico-pause" viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="11" width="8" height="26" rx="3"/><rect x="27" y="11" width="8" height="26" rx="3"/></svg><svg class="ico-play" viewBox="0 0 48 48" aria-hidden="true"><path d="M17 11 L37 24 L17 37 Z" stroke-linejoin="round"/></svg></button>
     <button class="link light" id="rest-close">おしまい</button>
   </section>
 
