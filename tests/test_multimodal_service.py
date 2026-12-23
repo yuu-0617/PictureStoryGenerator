@@ -279,6 +279,7 @@ def test_story_length_follows_age_and_bedtime() -> None:
     # 寝る前は2択の続きがないので、長めにして、その場で終わらせる
     night = ms._length_guide(5, bedtime=True)
     assert "ちょうど5枚" in night and "きちんと終わらせて" in night
+    assert "思いがけない" not in night and "思いがけない" in ms._length_guide(5)
     assert "どちらへも進める" in ms._length_guide(5)
     # 質問や受け答えにも使う年齢の案内には、お話の長さを混ぜない
     assert all("物語は" not in ms._age_guide(age) for age in (None, 3, 5, 7))

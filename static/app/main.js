@@ -502,7 +502,13 @@ setInterval(() => {
   if (KID_SCREENS.has(currentScreen) && document.visibilityState === "visible") screenMs += now - lastTick;
   lastTick = now;
   if (screenMs >= 60000) reportScreen();
+  followClock();
 }, 5000);
+
+// ホームを開いたまま寝る時刻や朝になったら、画面も合わせる
+function followClock() {
+  if (currentScreen === "home" && $(".home").classList.contains("night") !== isBedtime(session.settings)) goHome();
+}
 
 export async function reportScreen(force = false) {
   const seconds = Math.min(600, Math.floor(screenMs / 1000));
@@ -518,6 +524,7 @@ export async function reportScreen(force = false) {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") reportScreen(true);
   else if (session.guardian) refreshUsage(); // 開いたまま日が変わったとき、きのうの残りで断らない
+  followClock();
 });
 
 function registerServiceWorker() {

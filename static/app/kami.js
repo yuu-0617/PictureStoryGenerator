@@ -19,6 +19,8 @@ function showPaused(on) {
   $("#kami-pause").classList.toggle("paused", on);
   $("#kami-pause").setAttribute("aria-label", on ? "つづきを きく" : "とめる");
   $("#kami-resume").hidden = !on;
+  // 絵のゆっくりした動きも、声と一緒に止める・続ける
+  for (const motion of $("#kami-window").getAnimations({subtree: true})) on ? motion.pause() : motion.play();
 }
 // unlockAudio は呼ばない（流している声が、準備用の無音に入れ替わってしまう）
 $("#kami-pause").addEventListener("click", () => setPaused(!isPaused()));
@@ -115,6 +117,7 @@ async function pullTo(id, src, label, from = "") {
   out.style.transition = "transform .9s cubic-bezier(.5,0,.75,0)";
   out.style.transform = "translateX(-112%)";
   await sleep(920);
+  await unpaused();
   out.style.transition = "none";
   out.style.transform = "none";
   out.style.zIndex = 0;
@@ -123,14 +126,14 @@ async function pullTo(id, src, label, from = "") {
   requestAnimationFrame(() => setFocus(next, label, from ? {animate: "move"} : {animate: true, drift: 1.07}));
   // 1枚の文が長いので、寄ったあとも止まって見えないよう、ゆっくり動かし続ける
   const shot = ++kami.shot;
-  if (from) setTimeout(() => {
+  if (from) next.querySelector("img").addEventListener("transitionend", () => {
     if (alive(id) && shot === kami.shot) setFocus(next, label, {animate: true, drift: 1.07});
-  }, 5100);
+  }, {once: true});
 }
 
 async function say(id, url, text, kind = "") {
   if (!alive(id)) return;
-  pausable(kind !== "ask");
+  pausable(kind !== "ask" && kind !== "help");
   if (text !== undefined) {
     $("#kami-text").textContent = text;
     $("#kami-text").className = `kami-text ${kind}`;
@@ -528,7 +531,7 @@ async function fail(error, id) {
   if (!alive(id)) return;
   if (error instanceof ApiError && error.status === 403) return needConsentAgain();
   if (error instanceof ApiError && error.status === 429) return showEnough();
-  await say(id, helpVoice("mou-ikkai"), "あれれ、ちょっと おやすみ してたみたい。もういっかい やってみよう？");
+  await say(id, helpVoice("mou-ikkai"), "あれれ、ちょっと おやすみ してたみたい。もういっかい やってみよう？", "help");
   if (!alive(id)) return;
   $("#kami-end-row").replaceChildren();
   closing(id, kami.front.querySelector("img").src, "", [["おしまい", "go", finish]]);
