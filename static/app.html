@@ -205,12 +205,14 @@
   <!-- ===== 紙芝居（子ども） ===== -->
   <section class="screen kid kami" data-screen="kami" hidden>
     <button class="round-btn kami-close" id="kami-close" aria-label="とじる">✕</button>
+    <button class="kami-pause" id="kami-pause" aria-label="とめる" hidden><svg class="ico-pause" viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="11" width="8" height="26" rx="3"/><rect x="27" y="11" width="8" height="26" rx="3"/></svg><svg class="ico-play" viewBox="0 0 48 48" aria-hidden="true"><path d="M17 11 L37 24 L17 37 Z" stroke-linejoin="round"/></svg></button>
     <div class="kami-stage">
       <div class="kami-window" id="kami-window">
         <div class="kami-card"><img alt=""></div>
         <div class="kami-card"><img alt=""></div>
         <div class="kami-dream" id="kami-dream" aria-hidden="true"></div>
         <div class="kami-title" id="kami-title" aria-live="polite"></div>
+        <button class="kami-resume" id="kami-resume" aria-label="つづきを きく" hidden><span><svg class="ico-pause" viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="11" width="8" height="26" rx="3"/><rect x="27" y="11" width="8" height="26" rx="3"/></svg><svg class="ico-play" viewBox="0 0 48 48" aria-hidden="true"><path d="M17 11 L37 24 L17 37 Z" stroke-linejoin="round"/></svg></span></button>
       </div>
     </div>
     <div class="kami-side">
@@ -256,7 +258,7 @@
     <div class="rest-sky" aria-hidden="true"><span class="moon"></span><span class="star s1"></span><span class="star s2"></span><span class="star s3"></span><span class="star s4"></span></div>
     <p class="rest-title" id="rest-title">おやすみの おはなし</p>
     <p class="rest-msg" id="rest-msg">▶ を おしたら、スマホを ふせて きいてね</p>
-    <button class="rest-play" id="rest-play" aria-label="きく">▶</button>
+    <button class="rest-play" id="rest-play" aria-label="きく"><svg class="ico-pause" viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="11" width="8" height="26" rx="3"/><rect x="27" y="11" width="8" height="26" rx="3"/></svg><svg class="ico-play" viewBox="0 0 48 48" aria-hidden="true"><path d="M17 11 L37 24 L17 37 Z" stroke-linejoin="round"/></svg></button>
     <button class="link light" id="rest-close">おしまい</button>
   </section>
 
@@ -264,6 +266,10 @@
   <section class="screen kid sleep" data-screen="enough" hidden>
     <div class="tane-slot" id="enough-tane"></div>
     <p class="kid-q" id="enough-msg">きょうは ここまで。<br>また あした あそぼうね</p>
+    <button class="big-btn green" id="enough-shelf" hidden>
+      <svg class="ico" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 18 Q20 11 7 14 L7 50 Q20 47 32 54 Z" fill="#fff4e0" stroke="#3f2d23" stroke-width="3.2" stroke-linejoin="round"/><path d="M32 18 Q44 11 57 14 L57 50 Q44 47 32 54 Z" fill="#fffaf0" stroke="#3f2d23" stroke-width="3.2" stroke-linejoin="round"/><path d="M13 24 Q20 22 26 25 M13 31 Q20 29 26 32 M38 25 Q44 22 51 24" stroke="#3f2d23" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="45" cy="35" r="5" fill="#f4c95d" stroke="#3f2d23" stroke-width="2.4"/></svg>
+      <span>おはなしの たな</span>
+    </button>
     <button class="link" id="enough-back">もどる</button>
   </section>
 
@@ -307,7 +313,7 @@
     </div>
     <div class="tab" data-panel="rules" hidden>
       <div class="usage-now" id="usage-now"></div>
-      <label>1日に作れる冊数（お試し中は3冊まで）<input id="rule-books" type="number" min="1" max="3" inputmode="numeric"></label>
+      <label>昼に作れる冊数（3冊まで。寝る前は別に1冊）<input id="rule-books" type="number" min="1" max="3" inputmode="numeric"></label>
       <label>画面を見る時間の上限（分）<input id="rule-screen" type="number" min="5" max="120" inputmode="numeric"></label>
       <label>寝る前の時間になる時刻<input id="rule-bedtime" type="time"></label>
       <fieldset class="segmented"><legend>昼 / 寝る前</legend>
@@ -315,7 +321,7 @@
         <label><input type="radio" name="mode" value="day"><span>いつも昼</span></label>
         <label><input type="radio" name="mode" value="bedtime"><span>いつも寝る前</span></label>
       </fieldset>
-      <p class="note">寝る前モードでは、画面を伏せて音声だけで1冊聞いて終わります。</p>
+      <p class="note">寝る前モードでは、画面を伏せて音声だけで1冊聞いて終わります。昼の冊数や画面の時間を使い切った日も、お子さんの絵から1冊作れます。昔話は何回でも聞けます。</p>
       <button class="primary wide" id="rules-save">保存する</button>
       <p class="status" id="rules-status" role="status"></p>
       <button class="secondary wide" id="pin-change">暗証番号を変える</button>

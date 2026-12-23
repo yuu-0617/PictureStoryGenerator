@@ -9,7 +9,7 @@ import {session, goHome, mountTane, showEnough, needConsentAgain, refreshUsage} 
 import {playDrawingStory, openRest} from "./kami.js";
 
 const MAX_TURNS = 3;
-const talk = {runId: 0, file: null, imageUrl: "", analysis: null, conv: [], lastUrl: "", skip: false, rec: null, undo: null, next: null, turn: 0};
+const talk = {runId: 0, file: null, imageUrl: "", analysis: null, conv: [], lastUrl: "", skip: false, rec: null, undo: null, next: null, turn: 0, night: false};
 const alive = (id) => id === talk.runId && !$(".talk").hidden;
 
 function tane() { return mountTane($("#talk-tane")); }
@@ -121,6 +121,7 @@ async function run(id) {
     form.append("consent_id", store.data.consentId);
     form.append("with_audio", "false");
     form.append("voice", store.data.voice);
+    form.append("experience_mode", talk.night ? "bedtime" : "day");
     talk.analysis = await api("/api/v1/analyze-picture", {method: "POST", form});
     if (!alive(id)) return;
     let question = {text: talk.analysis.question, speech: talk.analysis.question_speech};
@@ -190,7 +191,7 @@ async function makeStory(id) {
   aiSays("よし、えほんに しちゃおう。ちょっと まっててね。");
   setTane("talking");
   const waiting = play(filler("make")).then(() => alive(id) && setTane("thinking"));
-  const bedtime = isBedtime(session.settings);
+  const bedtime = talk.night;
   const conversation = talk.conv.length
     ? talk.conv.map(({ai, child}) => ({ai, child}))
     : [{ai: talk.analysis.question, child: ""}];
@@ -237,7 +238,8 @@ function closeTalk(home = true) {
 
 function openTalk() {
   talk.runId += 1;
-  Object.assign(talk, {conv: [], skip: false, lastUrl: "", analysis: null});
+  Object.assign(talk, {conv: [], skip: false, lastUrl: "", analysis: null,
+    night: isBedtime(session.settings)}); // 話しているあいだに20時になっても、始めたときのまま
   $("#talk-thumb").src = talk.imageUrl;
   childSays("");
   aiSays("");

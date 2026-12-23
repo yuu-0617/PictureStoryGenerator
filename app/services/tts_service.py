@@ -382,7 +382,7 @@ class GeminiTTSService:
     # これより長いときは、読む言葉以外（指示文など）を声にしている疑いがあるので作り直す。
     SECONDS_PER_CHAR_LIMIT = 0.3
     SECONDS_MARGIN = 3.0
-    CALL_TIMEOUT_SECONDS = 25  # ふだんは約5秒
+    CALL_TIMEOUT_SECONDS = 25  # 短い文は約5秒、75字で約14秒。60字より長い分は、待つ時間も足す
     MAX_TIMEOUTS = 2  # 返事が来ないのが続いたら、子どもを待たせすぎる前にあきらめる
 
     def _decode_audio(self, audio_content: Any) -> tuple[bytes, int]:
@@ -406,9 +406,11 @@ class GeminiTTSService:
 
     def _call(self, text: str, voice: str) -> tuple[bytes, int]:
         """声を1つ作る。本命が上限なら予備のモデルへ。止まったら時間で切る。"""
+        limit = self.CALL_TIMEOUT_SECONDS + max(0, len(text) - 60) * 0.25
         if time.time() >= self._primary_blocked_until:
             try:
                 response = self._wait(
+                    limit,
                     self.client.interactions.create,
                     model=self.model,
                     input=text,
@@ -425,6 +427,7 @@ class GeminiTTSService:
         from google.genai import types
 
         response = self._wait(
+            limit,
             self.client.models.generate_content,
             model=self.fallback_model,
             # 2.5 系は前置きがないと「文章を書こう」としてしまう（前置きは読まないことを確認ずみ）
@@ -440,13 +443,13 @@ class GeminiTTSService:
         )
         return self._decode_audio(response.candidates[0].content.parts[0].inline_data)
 
-    def _wait(self, fn: Any, **kwargs: Any) -> Any:
+    def _wait(self, limit: float, fn: Any, **kwargs: Any) -> Any:
         future = self._pool.submit(fn, **kwargs)
         try:
-            return future.result(timeout=self.CALL_TIMEOUT_SECONDS)
+            return future.result(timeout=limit)
         except FutureTimeout as exc:
             raise TimeoutError(
-                f"Gemini TTS did not answer in {self.CALL_TIMEOUT_SECONDS}s"
+                f"Gemini TTS did not answer in {limit:.0f}s"
             ) from exc
 
     @staticmethod

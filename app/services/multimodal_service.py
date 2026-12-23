@@ -30,21 +30,21 @@ class PictureAnalysis(BaseModel):
 
 class StoryScene(BaseModel):
     speech: str = Field(default="", description="声で読む文。同じ内容をふつうの漢字かなまじりで")
-    text: str = Field(description="この場面の文（1〜2文、表示用）")
+    text: str = Field(description="この場面の文（3〜4文、表示用）")
     focus: str = Field(description="この場面で大きく見せる絵の要素の名前。全体なら「ぜんたい」")
 
 
 class GeneratedStory(BaseModel):
     title_speech: str = Field(default="", description="声で読む文。同じ内容をふつうの漢字かなまじりで")
     title: str = Field(description="ひらがな中心の短い題名")
-    scenes: list[StoryScene] = Field(description="紙芝居の場面。3〜5枚")
+    scenes: list[StoryScene] = Field(description="紙芝居の場面。4〜5枚")
     character_line_speech: str = Field(default="", description="声で読む文。同じ内容をふつうの漢字かなまじりで")
     character_line: str = Field(description="絵のキャラクターの短い本音のセリフ")
     next_question: str = Field(description="画面を置いたあと、キャラクターが子どもを具体的な遊びに誘うひとこと")
     choices: list[str] = Field(
         min_length=2,
         max_length=2,
-        description="物語の結末を変える、短く安全な2つの選択肢",
+        description="物語の結末を変える、短く安全な2つの選択肢（ひらがなとカタカナだけ。漢字は使わない）",
     )
     choices_speech: str = Field(
         default="",
@@ -77,10 +77,22 @@ class TaleEnding(BaseModel):
 
 class GeneratedEnding(BaseModel):
     narration_speech: str = Field(default="", description="声で読む文。同じ内容をふつうの漢字かなまじりで")
-    narration: str = Field(description="選択を反映した2〜3文の結末")
+    narration: str = Field(description="選択を反映した結末（2〜4文）")
     character_line_speech: str = Field(default="", description="声で読む文。同じ内容をふつうの漢字かなまじりで")
     character_line: str = Field(description="キャラクターの最後の短いセリフ")
     next_question: str = Field(description="画面を置いたあと、キャラクターが子どもを具体的な遊びに誘うひとこと")
+
+
+# 子ども向けなので、AI 側の不適切な内容の検査を効かせる（新しい型番では、頼まないと効かない）
+SAFETY_SETTINGS = [
+    types.SafetySetting(category=category, threshold="BLOCK_MEDIUM_AND_ABOVE")
+    for category in (
+        "HARM_CATEGORY_HARASSMENT",
+        "HARM_CATEGORY_HATE_SPEECH",
+        "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+        "HARM_CATEGORY_DANGEROUS_CONTENT",
+    )
+]
 
 
 class MultimodalAIError(RuntimeError):
@@ -131,6 +143,7 @@ STORY_STYLE = """
 - 使わない言葉：「ふしぎな」「きらきら」「まほう」「だいぼうけん」「ゆうき」「なかよく」「えがお」「しあわせ」「すてきな」「わくわく」「こころ」「きずな」「たいせつ」「やさしさ」。
 - 教訓やまとめを書かない（「〜って たいせつだね」「みんな なかよく くらしました」「〜を まなびました」など）。
 - 目に見えること・音・手ざわりを具体的に書く。オノマトペ（ぽてぽて、ざぶん、もぐもぐ）や、同じ形のくり返しで、読み聞かせのリズムを作る。
+- 子どもがまねをすると危ないことを書かない（ひとりで海・川・池に入る、道路に出る、高い所から飛ぶ、穴やすきまに頭や体を入れる、火や刃物、知らない人についていく、落ちている物を食べる）。
 - 1文は短く。最後は、ちょっとおかしい・ほっとする、具体的な場面で終える。
 """.strip()
 
@@ -201,7 +214,7 @@ def clean_scenes(scenes: Any, focus_labels: list[str]) -> list[dict[str, str]]:
     allowed = set(focus_labels)
     result = []
     for scene in scenes or []:
-        text = str(scene.get("text", "")).strip()
+        text = " ".join(str(scene.get("text", "")).split())
         if not text:
             continue
         focus = _clean_note(scene.get("focus"), 20)
@@ -216,21 +229,54 @@ def clean_scenes(scenes: Any, focus_labels: list[str]) -> list[dict[str, str]]:
 
 def _age_guide(age: int | None) -> str:
     if age is None:
-        return "3〜8歳の子どもにわかる言葉で書いてください。"
+        return "3〜8歳の子どもにわかる言葉で、ひらがな中心に書いてください。"
     if age <= 3:
         return (
             f"{age}さいの子です。1文を短くし、ひらがなだけで、"
-            "同じ言葉や音のくり返しを入れてください。物語は3文にしてください。"
+            "同じ言葉や音のくり返しを入れてください。"
         )
     if age <= 5:
-        return (
-            f"{age}さいの子です。ひらがな中心のやさしい言葉で、"
-            "物語は3〜4文にしてください。"
-        )
+        return f"{age}さいの子です。ひらがな中心のやさしい言葉で書いてください。"
     return (
-        f"{age}さいの子です。少しだけ長めの4〜5文にし、"
+        f"{age}さいの子です。ひらがな中心で、"
         "ちいさな「なぜだろう？」を1つ入れてもかまいません。"
     )
+
+
+def _length_guide(age: int | None, bedtime: bool = False) -> str:
+    """お話の長さ（D-22）。声の「1分に10回」に当たらないよう、枚数でなく1枚の文を長くする。
+
+    寝る前は、題名と2択の声を作らないぶん、1枚多くできる。
+    """
+    if age is not None and age <= 3:
+        scenes, sentences, chars = 4, "3文", "50〜70文字" if bedtime else "40〜60文字"
+    elif age is None or age <= 5:
+        scenes, sentences, chars = 5 if bedtime else 4, "3〜4文", "70〜90文字"
+    else:
+        scenes, sentences, chars = 5 if bedtime else 4, "4文", "75〜95文字"
+    ending = (
+        "寝る前は2択の続きがないので、最後の場面でお話をきちんと終わらせてください。"
+        "出来事は小さく、だんだん静かになるようにし、困りごと・なくし物・びっくりする展開を足さないでください"
+        "（子どもが話した困りごとは、早めにやさしく解決します）。"
+        if bedtime
+        else "最後の場面は、2つの選択肢のどちらへも進める、続きが気になる所で止めてください。"
+    )
+    flow = (
+        "はじまり → 小さな発見をする → ゆっくり近づく・ふれてみる → ほっとする → 静かに休む"
+        if bedtime
+        else "はじまり → なにかを見つける・こまる → やってみる → 思いがけないことが起きる → ひと区切り"
+    )
+    return (
+        f"場面（scenes）はちょうど{scenes}枚、1枚は{sentences}・{chars}（空白は数えない）にしてください。"
+        "同じことの言いかえで長くせず、場面ごとに新しい出来事を1つ入れます。"
+        f"流れは「{flow}」。"
+        + ending
+    )
+
+
+def _ending_length(age: int | None) -> str:
+    """長いほど声ができるのも遅くなり、選んだあとの待ちが延びるので、控えめにする。"""
+    return "2〜3文・30〜50文字" if age is not None and age <= 3 else "3〜4文・50〜75文字"
 
 
 def choices_line(choices: list[str]) -> str:
@@ -381,6 +427,7 @@ class MultimodalAIService:
                     system_instruction=system_instruction,
                     response_mime_type="application/json",
                     response_schema=schema,
+                    safety_settings=SAFETY_SETTINGS,
                     **self._thinking(use_model),
                 ),
             )
@@ -422,6 +469,7 @@ class MultimodalAIService:
 {SPEECH_RULE}
 regions には、主な要素（最大5個）それぞれの名前（ひらがな）と、
 絵の中の位置 box_2d [ymin, xmin, ymax, xmax]（0〜1000）を入れてください。
+先頭には、必ず主役（顔のある人・動物・のりものなど、お話の中心になるもの）を入れます。空・地面・草・太陽は後ろにします。
 {_avoid_rule(child_avoid)}
 """.strip()
         system = (
@@ -575,10 +623,10 @@ next_question だけで、画面を置いたあとにすること（下の指示
 この子のこと:
 {profile}
 
-返答のアイデアを物語の中心に置き、短い物語を作ってください。
+返答のアイデアを物語の中心に置いて、物語を作ってください。
 「この子のこと」は返答よりも優先しないでください。
 {CORRECTION_RULE}
-これは紙芝居です。地の文を3〜5枚の場面（scenes）に分け、1枚は1〜2文にしてください。
+これは紙芝居です。{_length_guide(child_age, experience_mode == "bedtime")}
 各場面の focus には、その場面で大きく見せる絵の要素を、次の名前から1つ選んでください:
 {"、".join(labels + [WHOLE_PICTURE])}
 最初と最後の場面は「{WHOLE_PICTURE}」にし、間の場面は、文に出てくる要素を選んで、前の場面と変えてください。
@@ -591,6 +639,7 @@ next_question（{NEXT_STYLE_BEDTIME if experience_mode == "bedtime" else next_st
 日中モード用に、子どもがどちらを選んでも安全で前向きな結末へ進める
 短い選択肢を2つ作ってください。選択肢は互いに異なる行動にしてください。
 選択肢は、最後の場面のすぐあとに、お話の登場人物がすることです（絵を描く・家族に話すなど、読んでいる子どもがすることにはしない）。
+どちらも、子どもがまねをしても危なくないことにします。
 それぞれ12文字以内、ひらがなとカタカナだけで、文節ごとに空白を入れてください。
 
 利用モード:
@@ -822,7 +871,8 @@ text と next_prompt はひらがなとカタカナだけで、絵本のよう�
 この子のこと:
 {child_profile_block(child_name=child_name, child_age=child_age, child_avoid=child_avoid)}
 
-この選択を物語上の出来事として明確に反映し、2〜3文で完結してください。
+この選択を物語上の出来事として明確に反映し、{_ending_length(child_age)}（空白は数えない）で完結してください。
+選んだことをする → そこで何かが起きる → 終わり、の順にし、ここまでの文をくり返さないでください。
 キャラクターの最後の短いセリフ（決まり文句のほめ言葉やまとめにしない）と、
 next_question（{next_style(today_note)}）を作ってください。
 {STORY_STYLE}

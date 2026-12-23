@@ -116,3 +116,47 @@ def test_private_beta_invite_is_required_and_consumed(tmp_path: Path) -> None:
             invite_code=invite["code"],
             terms_version="beta-test-v1",
         )
+
+
+def test_bedtime_has_its_own_book(account_service: AccountService, monkeypatch) -> None:
+    """昼の冊数と画面の時間を使い切っても、寝る前の1冊は作れる（D-21）。"""
+    from datetime import datetime, timedelta, timezone
+
+    guardian, _ = account_service.register("night@example.com", "long-password")
+    gid = guardian["id"]
+
+    def at(day: int, hour: int) -> None:  # 日本時間
+        moment = datetime(2026, 12, day, hour, tzinfo=timezone.utc) - timedelta(hours=9)
+        monkeypatch.setattr(account_service, "_now", lambda: moment)
+
+    at(22, 15)
+    for _ in range(3):
+        account_service.increment_book(gid)
+    for _ in range(2):
+        account_service.add_screen_seconds(gid, 600)
+    with pytest.raises(UsageLimitError):
+        account_service.assert_usage_allowed(gid)
+
+    at(22, 21)
+    account_service.assert_usage_allowed(gid, night=True)
+    at(23, 0)  # 0時を過ぎても、前の晩の1冊
+    usage = account_service.increment_book(gid, night=True)
+    assert usage["night_books_remaining"] == 0
+    assert usage["books_remaining"] == 3  # 新しい日の昼の分は減らない
+    with pytest.raises(UsageLimitError, match="寝る前"):
+        account_service.assert_usage_allowed(gid, night=True)
+
+    at(23, 21)  # 次の晩は、また1冊
+    account_service.assert_usage_allowed(gid, night=True)
+
+
+def test_old_database_gets_night_books(tmp_path: Path) -> None:
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    AccountService(path)
+    with sqlite3.connect(path) as connection:
+        connection.execute("ALTER TABLE daily_usage DROP COLUMN night_books")
+    service = AccountService(path)
+    guardian, _ = service.register("old@example.com", "long-password")
+    assert service.increment_book(guardian["id"], night=True)["night_books_created"] == 1

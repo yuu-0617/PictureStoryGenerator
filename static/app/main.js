@@ -321,10 +321,13 @@ function paintSeeds() {
   const u = session.usage;
   const box = $("#seeds");
   if (!u || !box) return;
-  const limit = u.daily_book_limit || 3;
+  // 寝る前は、昼とは別の1冊だけを見せる
+  const night = isBedtime(session.settings);
+  const limit = (night ? u.night_book_limit : u.daily_book_limit) || (night ? 1 : 3);
+  const left = (night ? u.night_books_remaining : u.books_remaining) ?? limit;
   box.innerHTML = Array.from({length: Math.min(limit, 10)}, (_, i) =>
-    `<i class="${i < limit - (u.books_remaining ?? limit) ? "used" : ""}"></i>`).join("");
-  box.setAttribute("aria-label", `きょう あと ${u.books_remaining}かい`);
+    `<i class="${i < limit - left ? "used" : ""}"></i>`).join("");
+  box.setAttribute("aria-label", `きょう あと ${left}かい`);
 }
 
 export function goHome() {
@@ -342,14 +345,21 @@ export function goHome() {
 // きょうの冊数か画面の時間を使い切ったか（写真をとったあとで断らないよう、先に見る）
 export function usedUp() {
   const u = session.usage;
+  if (u && isBedtime(session.settings)) return u.night_books_remaining <= 0; // 寝る前は、昼とは別に1冊
   return Boolean(u) && (u.books_remaining <= 0 || u.screen_seconds_remaining <= 0);
 }
 
 export function showEnough(message) {
   // 文字が読めなくても分かるように。message があるのは、おうちの人を呼んでほしいとき
-  play(message ? helpVoice("yobu") : filler("oshimai"));
+  // 寝る前は行き止まりにせず、何回でも聞ける昔話へ
+  const night = !message && isBedtime(session.settings);
+  play(message ? helpVoice("yobu") : filler(night ? "yoru" : "oshimai"));
   mountTane($("#enough-tane")).dataset.state = "sleep";
-  $("#enough-msg").innerHTML = message || "きょうは ここまで。<br>また あした あそぼうね";
+  $("#enough-msg").innerHTML = message || (night
+    ? "おえかきの おはなしは、また あした。<br>むかしばなしを きこうか"
+    : "きょうは ここまで。<br>また あした あそぼうね");
+  $("#enough-shelf").hidden = !night;
+  $(".sleep").classList.toggle("night", night); // 寝る前に、急に明るくしない
   show("enough");
 }
 
@@ -412,7 +422,7 @@ function openParent(tab = store.data.consentId ? "child" : "account") {
 function paintUsage() {
   const u = session.usage || {};
   $("#usage-now").innerHTML = `
-    <div>今日作った紙芝居<b>${u.books_created ?? 0} / ${u.daily_book_limit ?? "-"}冊</b></div>
+    <div>昼に作った紙芝居<b>${u.books_created ?? 0} / ${u.daily_book_limit ?? "-"}冊</b>寝る前：${u.night_books_created ?? 0} / ${u.night_book_limit ?? 1}冊</div>
     <div>今日の利用時間<b>${Math.round((u.screen_seconds ?? 0) / 60)} / ${u.daily_screen_minutes ?? "-"}分</b></div>`;
 }
 
@@ -492,7 +502,13 @@ setInterval(() => {
   if (KID_SCREENS.has(currentScreen) && document.visibilityState === "visible") screenMs += now - lastTick;
   lastTick = now;
   if (screenMs >= 60000) reportScreen();
+  followClock();
 }, 5000);
+
+// ホームを開いたまま寝る時刻や朝になったら、画面も合わせる
+function followClock() {
+  if (currentScreen === "home" && $(".home").classList.contains("night") !== isBedtime(session.settings)) goHome();
+}
 
 export async function reportScreen(force = false) {
   const seconds = Math.min(600, Math.floor(screenMs / 1000));
@@ -508,6 +524,7 @@ export async function reportScreen(force = false) {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") reportScreen(true);
   else if (session.guardian) refreshUsage(); // 開いたまま日が変わったとき、きのうの残りで断らない
+  followClock();
 });
 
 function registerServiceWorker() {
@@ -547,6 +564,7 @@ $("#consent-again").addEventListener("click", () => {
 $("#delete-data").addEventListener("click", deleteData);
 $("#delete-account").addEventListener("click", deleteAccount);
 $("#enough-back").addEventListener("click", goHome);
+$("#enough-shelf").addEventListener("click", () => { unlockAudio(); openShelf(); });
 
 $("#pick-picture").addEventListener("click", (event) => {
   unlockAudio();

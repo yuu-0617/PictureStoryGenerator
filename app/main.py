@@ -25,7 +25,7 @@ from fastapi import (
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
-from starlette.responses import RedirectResponse
+from starlette.responses import FileResponse, RedirectResponse
 from starlette.staticfiles import StaticFiles
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -89,13 +89,6 @@ async def _lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Picture Story Generator API", version="0.5.0", lifespan=_lifespan)
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-if AUDIO_URL_PREFIX != "/static/audio":
-    app.mount(
-        AUDIO_URL_PREFIX,
-        StaticFiles(directory=str(AUDIO_DIR)),
-        name="generated-audio",
-    )
 tts_service = create_tts_service()
 multimodal_service = MultimodalAIService()
 BETA_INVITE_REQUIRED = os.getenv(
@@ -669,6 +662,7 @@ async def analyze_picture(
     child_avoid: str = Form("", max_length=60),
     with_audio: bool = Form(True),
     voice: Literal["Puck", "Achernar"] | None = Form(None),
+    experience_mode: Literal["day", "bedtime"] = Form("day"),
     guardian: dict = Depends(current_guardian),
 ):
     try:
@@ -678,7 +672,9 @@ async def analyze_picture(
             guardian["id"],
         )
         await run_in_threadpool(
-            account_service.assert_usage_allowed, guardian["id"]
+            lambda: account_service.assert_usage_allowed(
+                guardian["id"], night=experience_mode == "bedtime"
+            )
         )
     except ConsentNotFoundError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -789,7 +785,8 @@ async def _create_story(
         raise HTTPException(status_code=422, detail="絵の説明と子どもの返答が必要です")
     # 画面の時間は見ない。話している途中で時間がきても、その1冊は最後まで作る
     usage = await run_in_threadpool(account_service.get_usage, guardian["id"])
-    if usage["books_remaining"] <= 0:
+    night = request.experience_mode == "bedtime"  # 寝る前は、昼とは別に1冊（D-21）
+    if usage["night_books_remaining" if night else "books_remaining"] <= 0:
         raise HTTPException(
             status_code=429, detail="今日の絵本冊数に達しました。続きはまた明日にしましょう"
         )
@@ -869,7 +866,9 @@ async def _create_story(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    await run_in_threadpool(account_service.increment_book, guardian["id"])
+    await run_in_threadpool(
+        lambda: account_service.increment_book(guardian["id"], night=night)
+    )
     return StoryResponse(
         book_id=book_id,
         title=story["title"],
@@ -1309,3 +1308,17 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(app, host="0.0.0.0", port=8000)
+
+
+@app.api_route(f"{AUDIO_URL_PREFIX}/{{name}}", methods=["GET", "HEAD"], include_in_schema=False)
+async def read_audio(name: str, guardian: dict = Depends(current_guardian)):
+    """作った声は、その家庭がログインしているときだけ聞ける（子どもの言葉が入るため、D-22）。"""
+    path = AUDIO_DIR / name
+    owned = await run_in_threadpool(product_data_service.owns_audio, guardian["id"], name)
+    if not owned or not path.is_file():
+        raise HTTPException(status_code=404, detail="声が見つかりません")
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
+
+
+# 上の声の入口より先に登録すると、/static/audio がそのまま開けてしまうので、最後に置く
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

@@ -277,7 +277,7 @@ hr { border: 0; border-top: 1px solid #eadccf; margin: 24px 0 8px; }
 .kami-dream.on { opacity: 1; animation: dreamy 3s ease-in-out infinite; }
 @keyframes dreamy { 50% { filter: hue-rotate(20deg) brightness(1.05); } }
 .kami-title { position: absolute; left: 6%; right: 6%; top: 50%; z-index: 5; transform: translateY(-50%) scale(.9); opacity: 0; padding: 16px 18px; border-radius: 20px; background: #fffdf6ee; text-align: center; font-size: clamp(1.4rem, 6.5vw, 2.4rem); font-weight: 800; line-height: 1.35; color: #c0504a; box-shadow: 0 8px 20px #6b3f2233; transition: opacity .5s, transform .5s; pointer-events: none; }
-.kami-title, .book b, .kami-end p, .rest-title { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.kid-q, .kami-title, .book b, .kami-end p, .rest-title { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 .kami-title.on { opacity: 1; transform: translateY(-50%) scale(1); }
 .kami-title small { display: block; font-size: .5em; color: var(--muted); margin-top: 4px; }
 .kami-text { width: 100%; max-width: 760px; min-height: 4.4em; padding: 14px 18px; border-radius: 22px; background: #fff; font-size: clamp(1.15rem, 5vw, 1.5rem); line-height: 1.65; text-align: center; box-shadow: 0 8px 20px #a0643a22; display: grid; place-items: center; word-break: keep-all; overflow-wrap: anywhere; }
@@ -325,12 +325,15 @@ hr { border: 0; border-top: 1px solid #eadccf; margin: 24px 0 8px; }
 .rest-title { position: relative; margin: 0; font-size: 1.6rem; font-weight: 800; }
 .rest-msg { position: relative; margin: 0; line-height: 1.7; color: #cfc6e0; }
 .rest-play { position: relative; width: 120px; height: 120px; border-radius: 50%; background: #f7e2a6; color: #1a2040; font-size: 2.6rem; box-shadow: 0 0 40px #f7e2a655; }
+.rest-play { display: grid; place-items: center; }
 .rest-play.playing { animation: glow 2.4s ease-in-out infinite; }
 @keyframes glow { 50% { box-shadow: 0 0 70px #f7e2a6aa; } }
 .link.light { color: #cfc6e0; }
 
 .sleep { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; }
 .sleep .tane-slot { width: 170px; }
+.sleep .big-btn { max-width: 340px; }
+.sleep .big-btn[hidden] { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01s !important; animation-delay: 0s !important; transition: none !important; }
@@ -553,3 +556,29 @@ img, svg { -webkit-user-drag: none; }
 .doc-sheet header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 10px; border-bottom: 1px solid #e2d4c6; }
 .doc-sheet header button { flex: none; padding: 12px 20px; border: 0; border-radius: 999px; background: #3d2c22; color: #fff; font: inherit; font-weight: 700; }
 .doc-sheet iframe { flex: 1; width: 100%; border: 0; }
+
+/* 寝る前の「おえかきの おはなしは、また あした」 */
+.sleep.night { background: #2f3754; }
+.sleep.night .kid-q, .sleep.night .link { color: #f4ecd8; }
+.sleep .kid-q { margin: 0; }
+@media (max-height: 640px) {
+  .sleep { gap: 12px; }
+  .sleep .tane-slot { width: 120px; }
+  .sleep .kid-q { font-size: 1.3rem; }
+}
+
+/* 一時停止（声を聞いているあいだだけ出る） */
+.ico-pause, .ico-play { width: 32px; height: 32px; fill: currentColor; stroke: currentColor; stroke-width: 2; }
+.kami-pause .ico-play, .kami-pause.paused .ico-pause, .kami-resume .ico-pause,
+.rest-play .ico-pause, .rest-play.playing .ico-play { display: none; }
+.rest-play.playing .ico-pause, .kami-pause.paused .ico-play { display: block; }
+.rest-play svg { width: 60px; height: 60px; }
+.kami-pause { position: absolute; top: var(--safe-top); left: 14px; z-index: 4; width: 60px; height: 60px; display: grid; place-items: center; border-radius: 50%; border: 3px solid var(--ink); background: var(--crayon); color: var(--ink); box-shadow: 3px 4px 0 var(--ink); }
+.kami-pause:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+.kami-resume { position: absolute; inset: 0; z-index: 6; width: 100%; height: 100%; display: grid; place-items: center; background: #3f2d2366; }
+.kami-resume span { width: 104px; height: 104px; display: grid; place-items: center; border-radius: 50%; border: 3.5px solid var(--ink); background: var(--crayon); color: var(--ink); box-shadow: 4px 6px 0 var(--ink); }
+.kami-resume svg { width: 60px; height: 60px; }
+.kami-pause[hidden], .kami-resume[hidden] { display: none; }
+@media (max-height: 700px) and (orientation: portrait) { .kami-pause { width: 50px; height: 50px; } }
+@media (max-height: 600px) and (orientation: portrait) { .kami-text { font-size: .98rem; line-height: 1.5; } }
+@media (orientation: landscape) and (max-height: 560px) { .kami-text { font-size: .95rem; line-height: 1.5; min-height: 0; padding: 10px 12px; } .kami-pause { left: auto; right: 10px; top: calc(var(--safe-top) + 62px); width: 52px; height: 52px; } }

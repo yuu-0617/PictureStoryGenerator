@@ -454,6 +454,12 @@ class ProductDataService:
                 (Path(url).name, guardian_id),
             )
 
+    def owns_audio(self, guardian_id: str, name: str) -> bool:
+        with self._lock, self._connect() as connection:
+            return connection.execute(
+                "SELECT 1 FROM audio_files WHERE name = ? AND guardian_id = ?", (name, guardian_id)
+            ).fetchone() is not None
+
     def _delete_guardian_audio(self, connection: sqlite3.Connection, guardian_id: str) -> None:
         rows = connection.execute(
             "SELECT name FROM audio_files WHERE guardian_id = ?", (guardian_id,)
